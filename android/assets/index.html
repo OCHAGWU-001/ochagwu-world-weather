@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCHAGWU World Weather 🌍 — forecast for any place on Earth</title>
+<meta name="description" content="Live weather for cities, towns and local areas worldwide: search any place on Earth or browse by country. Hourly and 7-day forecast, sunrise and safety alerts. Free Open-Meteo data, offline cache.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div></div>
+<main class="wrap">
+  <header>
+    <div class="brand"><span class="logo">🌦️</span><div>
+      <h1>OCHAGWU World Weather</h1><p>Any place on Earth · live forecast · sunrise &amp; safety alerts</p>
+    </div></div>
+    <div class="tools">
+      <button id="unitBtn" class="pill" title="Switch °C / °F">°C</button>
+      <button id="refreshBtn" class="pill" title="Refresh forecast">↻ Refresh</button>
+    </div>
+  </header>
+
+  <div class="searchbar">
+    <input id="search" type="search" placeholder="Search any city, town or local area — e.g. Makurdi, London, Tokyo…" aria-label="Search any place worldwide">
+  </div>
+  <section class="card picker">
+    <h3>📍 Browse by country, then pick a city</h3>
+    <div id="states" class="states" aria-label="Countries"></div>
+    <div id="lgaBox" hidden>
+      <h4 id="lgaTitle"></h4>
+      <div id="lgas" class="lgas" aria-label="Cities"></div>
+    </div>
+    <div id="searchResults" class="lgas" aria-label="Search results"></div>
+  </section>
+
+  <p id="status" class="status" role="status"></p>
+
+  <section id="hero" class="card hero" hidden>
+    <div class="hero-main">
+      <div>
+        <h2 id="cityName"></h2>
+        <p id="updated" class="muted"></p>
+        <div class="bigtemp"><span id="temp"></span><span id="condIcon" class="cond-icon"></span></div>
+        <p id="cond" class="cond"></p>
+        <p id="hilo" class="muted"></p>
+      </div>
+      <ul id="advice" class="advice"></ul>
+    </div>
+    <div class="details" id="details"></div>
+  </section>
+
+  <section id="hourlyCard" class="card" hidden>
+    <h3>Next 24 hours</h3>
+    <div id="hourly" class="hourly"></div>
+  </section>
+
+  <section id="dailyCard" class="card" hidden>
+    <h3>7-day forecast</h3>
+    <div id="daily" class="daily"></div>
+  </section>
+
+  <section id="empty" class="card empty" hidden>
+    <div class="empty-icon">📡</div>
+    <h3>No forecast yet</h3>
+    <p id="emptyMsg">We could not reach the weather service. Check your connection and tap Refresh — your last forecast is kept on this device for offline use.</p>
+    <button id="retryBtn" class="primary">Try again</button>
+  </section>
+
+  <section class="card settings">
+    <h3>🔔 Notifications <small class="muted">(opt-in — off unless you enable)</small></h3>
+    <label class="toggle"><input type="checkbox" id="setMorning"> 🌅 Sunrise “Good morning” — today’s weather + how to prepare</label>
+    <label class="toggle"><input type="checkbox" id="setExtreme"> ⚠️ Extreme weather here — heat, cold, heavy rain/snow, thunderstorm, dust, humidity, wind, UV</label>
+    <label class="toggle"><input type="checkbox" id="setQuake"> 🌍 Earthquakes near me or major (M7+) — USGS feed</label>
+    <label class="toggle"><input type="checkbox" id="setStorm"> 🌀🌋 Hurricanes/typhoons &amp; volcano alerts near me or major — GDACS feed</label>
+    <button id="enableBtn" class="primary">Enable notifications</button>
+    <p id="setStatus" class="muted"></p>
+    <p class="muted small">Alerts depend on the free Open-Meteo, USGS and GDACS feeds and your connection; they support, not replace, official local warnings.</p>
+  </section>
+
+  <footer>
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · Countries: dr5hn database (ODbL) · Cities: GeoNames (CC BY 4.0) ·
+    Times in each place's own timezone · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
+  </footer>
+</main>
+<script src="world-data.js"></script>
+<script src="weather-core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
