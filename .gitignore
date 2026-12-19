@@ -1,0 +1,7 @@
+android/obj/
+android/gen/
+android/builds/
+android/debug.keystore
+builds/
+*.idsig
+__pycache__/
