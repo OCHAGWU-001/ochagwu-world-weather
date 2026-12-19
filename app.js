@@ -16,6 +16,64 @@
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('ow-settings') || '{}')); } catch (e) { /* defaults */ }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // ---- Landmark imagery (Wikipedia/Wikimedia, cached, signboard fallback) ----
+  var LM = window.Landmarks;
+  var lmCache = {};
+  try { lmCache = JSON.parse(localStorage.getItem('ow-landmark-cache') || '{}'); } catch (e) { lmCache = {}; }
+  function lmSave() { try { localStorage.setItem('ow-landmark-cache', JSON.stringify(lmCache)); } catch (e) {} }
+  function fetchImages(titles, size) {
+    var missing = titles.filter(function (t) { return !(t in lmCache); });
+    if (!missing.length) return Promise.resolve(lmCache);
+    var chunks = [];
+    for (var i = 0; i < missing.length; i += 20) chunks.push(missing.slice(i, i + 20));
+    return Promise.all(chunks.map(function (chunk) {
+      return fetch(LM.buildWikiUrl(chunk, size)).then(function (r) { return r.json(); })
+        .then(function (data) {
+          var imgs = LM.parseWikiImages(data);
+          chunk.forEach(function (t) { lmCache[t] = imgs[t] || null; });
+        }).catch(function () { /* offline: leave uncached, retry next time */ });
+    })).then(function () { lmSave(); return lmCache; });
+  }
+  function bannerHtml(img, placeForSign) {
+    if (img) {
+      return '<figure class="landmark"><img src="' + esc(img.url) + '" alt="' + esc(img.label) +
+        '" loading="lazy" onerror="this.parentNode.classList.add(\'imgfail\')">' +
+        '<figcaption><a href="' + esc(LM.articleUrl(img.title)) + '" target="_blank" rel="noopener">' +
+        esc(LM.attribution(img)) + '</a></figcaption></figure>';
+    }
+    var s = LM.signboard(placeForSign);
+    return '<div class="signboard" role="img" aria-label="Welcome to ' + esc(s.main) + '">' +
+      '<div class="sign-sky"><div class="sign-board"><div class="sign-top">' + esc(s.top) + '</div>' +
+      '<div class="sign-main">' + esc(s.main) + '</div><div class="sign-sub">' + esc(s.sub) + '</div></div>' +
+      '<div class="sign-posts"><i></i><i></i></div><div class="sign-road"></div></div>' +
+      '<p class="sign-note">' + esc(s.note) + '</p></div>';
+  }
+  function showBanner(elId, candidates, placeForSign) {
+    var el = $(elId); if (!el) return;
+    el.innerHTML = '<div class="landmark loading">📸 Finding a beautiful picture…</div>';
+    fetchImages(candidates.map(function (c) { return c.title; }), 800).then(function (imgs) {
+      el.innerHTML = bannerHtml(LM.pickImage(candidates, imgs), placeForSign);
+    });
+  }
+  // Thumbnails inside picker lists (lazy, one batched request per list).
+  function addThumbs(container, items) {
+    // items: [{el, candidates}]
+    if (!items.length) return;
+    var titles = [];
+    items.forEach(function (it) { it.candidates.slice(0, 2).forEach(function (c) { titles.push(c.title); }); });
+    fetchImages(titles, 200).then(function (imgs) {
+      items.forEach(function (it) {
+        var img = LM.pickImage(it.candidates.slice(0, 2), imgs);
+        if (!img || !it.el.isConnected) return;
+        var im = document.createElement('img');
+        im.className = 'thumb'; im.loading = 'lazy'; im.alt = '';
+        im.src = img.url;
+        im.onerror = function () { im.remove(); };
+        it.el.insertBefore(im, it.el.firstChild);
+        it.el.classList.add('has-thumb');
+      });
+    });
+  }
   function cacheKey(c) { return 'ow-cache-' + c.lat.toFixed(3) + ',' + c.lon.toFixed(3); }
   function timeOf(iso) { return iso ? iso.slice(11, 16) : '—'; }
   function dayName(dateIso, idx) {
@@ -48,6 +106,7 @@
     Array.prototype.forEach.call($('states').querySelectorAll('.chip'), function (el) {
       el.addEventListener('click', function () { openCountry = el.getAttribute('data-country'); renderPicker(); });
     });
+    showBanner('regionBanner', LM.countryCandidates(openCountry), { name: openCountry, country: openCountry });
     var cities = W.citiesOf(openCountry);
     var country = W.countries().filter(function (c) { return c.name === openCountry; })[0];
     $('lgaBox').hidden = false;
@@ -57,9 +116,13 @@
       var active = place.name === c.name && place.country === c.country;
       return '<button class="lga' + (active ? ' active' : '') + '" data-i="' + i + '">' + esc(c.name) + '</button>';
     }).join('');
+    var thumbItems = [];
     Array.prototype.forEach.call($('lgas').querySelectorAll('.lga'), function (el) {
-      el.addEventListener('click', function () { selectPlace(cities[+el.getAttribute('data-i')]); });
+      var cp = cities[+el.getAttribute('data-i')];
+      if (cp) thumbItems.push({ el: el, candidates: LM.candidatesFor(cp) });
+      el.addEventListener('click', function () { selectPlace(cp); });
     });
+    addThumbs($('lgas'), thumbItems);
   }
 
   // Worldwide search: bundled cities instantly + Open-Meteo geocoding for
@@ -156,6 +219,8 @@
 
   function load() {
     var c = place;
+    $('hero').hidden = false;
+    showBanner('heroBanner', LM.candidatesFor(c), c);
     setStatus('Fetching live weather for ' + W.placeLabel(c) + '…');
     fetch(W.buildUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
       var f = W.parseForecast(data, c);
@@ -169,7 +234,7 @@
         render(cached, '📴 Live update unavailable (' + err.message + ') — showing your last saved ' +
           c.name + ' forecast.', true);
       } else {
-        $('hero').hidden = $('hourlyCard').hidden = $('dailyCard').hidden = true;
+        $('hourlyCard').hidden = $('dailyCard').hidden = true;
         $('empty').hidden = false;
         $('emptyMsg').textContent = 'We could not reach the weather service for ' + c.name +
           ' (' + err.message + '). Check your connection and tap Try again — once a forecast loads, ' +

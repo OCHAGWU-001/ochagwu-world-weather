@@ -78,6 +78,11 @@ node tests/test_core.js   # 19 tests: dataset, geocoding, parsing, alerts, night
 - Rain alerts / notifications in the Android build
 - Air-quality (AQI) panel per place
 
+
+## Landmark photos 📸
+
+Tap a country/state/city/LGA and see its most recognisable monument or beautiful place as a hero banner, with thumbnails in the lists. Images come from **Wikipedia / Wikimedia Commons** (free licences, no key), curated for major places (Eiffel Tower, Zuma Rock, Lekki-Ikoyi Bridge, Makurdi's River Benue bridges…). Where no free photo exists, the app shows a generated **“Welcome to …” signboard graphic** instead of a wrong or copyrighted photo. Attribution + article link appear on every photo; image URLs are cached for offline use.
+
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds
 (Dec 2026): vanilla JS, shared core logic, Node tests, Android APK.
 Worldwide sister app of [Naija Weather](https://github.com/OCHAGWU-001/naija-weather).

@@ -26,6 +26,7 @@
   <section class="card picker">
     <h3>📍 Browse by country, then pick a city</h3>
     <div id="states" class="states" aria-label="Countries"></div>
+    <div id="regionBanner"></div>
     <div id="lgaBox" hidden>
       <h4 id="lgaTitle"></h4>
       <div id="lgas" class="lgas" aria-label="Cities"></div>
@@ -36,6 +37,7 @@
   <p id="status" class="status" role="status"></p>
 
   <section id="hero" class="card hero" hidden>
+    <div id="heroBanner"></div>
     <div class="hero-main">
       <div>
         <h2 id="cityName"></h2>
@@ -80,11 +82,12 @@
 
   <footer>
     Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · Countries: dr5hn database (ODbL) · Cities: GeoNames (CC BY 4.0) ·
-    Times in each place's own timezone · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
+    Times in each place's own timezone · Place photos: Wikipedia / Wikimedia Commons (free licences) · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>
 <script src="world-data.js"></script>
 <script src="weather-core.js"></script>
+<script src="landmarks.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

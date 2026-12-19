@@ -183,3 +183,47 @@ t('night summary: calm night + dust/humidity tips', () => {
   assert.ok(/Humid night/.test(W.nightSummary(f).body));
 });
 console.log('\n' + n + ' tests passed');
+
+// ---- Landmark imagery ----
+const LM = require('../landmarks.js');
+t('curated country landmarks resolve to right monument', () => {
+  assert.strictEqual(LM.countryCandidates('France')[0].title, 'Eiffel Tower');
+  assert.strictEqual(LM.countryCandidates('Egypt')[0].title, 'Great Pyramid of Giza');
+  assert.strictEqual(LM.countryCandidates('Nigeria')[0].title, 'Zuma Rock');
+  assert.strictEqual(LM.countryCandidates('United Arab Emirates')[0].title, 'Burj Khalifa');
+  assert.ok(Object.keys(LM.COUNTRY).length >= 60);
+});
+t('curated city/state landmarks', () => {
+  assert.strictEqual(LM.candidatesFor({ name: 'Lagos', state: 'Lagos' })[0].title, 'Lekki-Ikoyi Link Bridge');
+  assert.strictEqual(LM.candidatesFor({ name: 'Makurdi', state: 'Benue' })[0].title, 'Makurdi');
+  assert.strictEqual(LM.stateCandidates('Benue')[0].title, 'Makurdi');
+  assert.strictEqual(LM.stateCandidates('Lagos')[0].title, 'Lekki-Ikoyi Link Bridge');
+});
+t('wiki url building + parse + pick with fallback chain', () => {
+  const u = LM.buildWikiUrl(['Eiffel Tower', 'Zuma Rock'], 800);
+  assert.ok(u.includes('en.wikipedia.org/w/api.php'));
+  assert.ok(u.includes('Eiffel%20Tower'));
+  const data = { query: { redirects: [{ from: 'Old Name', to: 'New Name' }],
+    pages: { '1': { title: 'New Name', thumbnail: { source: 'https://x/img.jpg' } },
+             '2': { title: 'No Pic' } } } };
+  const imgs = LM.parseWikiImages(data);
+  assert.strictEqual(imgs['Old Name'], 'https://x/img.jpg');
+  const cands = [{ title: 'No Pic', label: 'No Pic', kind: 'place' },
+                 { title: 'Old Name', label: 'Old Name (Region)', kind: 'region' }];
+  const picked = LM.pickImage(cands, imgs);
+  assert.strictEqual(picked.kind, 'region');
+  assert.ok(LM.attribution(picked).includes('Wikimedia Commons'));
+  assert.strictEqual(LM.pickImage(cands, {}), null);
+});
+t('unknown LGA falls back to labelled region then signboard', () => {
+  const cands = LM.candidatesFor({ name: 'Obscureville', state: 'Benue' });
+  assert.ok(cands.some(c => c.kind === 'region' && /Benue/.test(c.label)));
+  const s = LM.signboard({ name: 'Obscureville', state: 'Benue' });
+  assert.strictEqual(s.top, 'WELCOME TO');
+  assert.strictEqual(s.main, 'OBSCUREVILLE');
+  assert.ok(s.sub.includes('Local Government'));
+  assert.ok(s.note.includes('no free photo'));
+  const w = LM.signboard({ name: 'Smalltown', country: 'France' });
+  assert.strictEqual(w.main, 'SMALLTOWN');
+});
+console.log(`\n${n} tests passed`);
