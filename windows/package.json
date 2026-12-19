@@ -1,0 +1,8 @@
+{
+  "name": "ochagwu-world-weather-windows",
+  "version": "1.3.0",
+  "private": true,
+  "description": "OCHAGWU World Weather for Windows (Neutralinojs desktop shell, widget mode + tray). Built by Isaac Ochagwu Ijachi.",
+  "scripts": { "build": "bash build-windows.sh" },
+  "devDependencies": { "@neutralinojs/neu": "^11.8.0" }
+}

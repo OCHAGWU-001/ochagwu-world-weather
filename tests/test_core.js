@@ -227,3 +227,23 @@ t('unknown LGA falls back to labelled region then signboard', () => {
   assert.strictEqual(w.main, 'SMALLTOWN');
 });
 console.log(`\n${n} tests passed`);
+
+// ---- v1.3 widget + responsive layout ----
+t('widget summary: place, temp, condition, hilo; safe fallback', () => {
+  const f = W.parseForecast(JSON.parse(JSON.stringify(fixture)), tokyo);
+  const s = W.widgetSummary(f, 'C');
+  assert.ok(s.place.includes('Tokyo')); assert.ok(/°C$/.test(s.temp));
+  assert.ok(s.condition.length > 3); assert.ok(/^H .*L /.test(s.hilo));
+  assert.ok(/°F$/.test(W.widgetSummary(f, 'F').temp));
+  const empty = W.widgetSummary(null, 'C');
+  assert.strictEqual(empty.temp, '--'); assert.ok(/OCHAGWU/.test(empty.place));
+});
+t('layout mode: mini floating, phone, foldable, tablet, desktop', () => {
+  assert.strictEqual(W.layoutMode(280, 500), 'mini');       // PiP / narrow split half
+  assert.strictEqual(W.layoutMode(390, 844), 'phone');
+  assert.strictEqual(W.layoutMode(800, 600), 'foldable');   // unfolded flip/fold landscape-ish
+  assert.strictEqual(W.layoutMode(768, 1024), 'tablet-portrait');
+  assert.strictEqual(W.layoutMode(1180, 820), 'tablet');
+  assert.strictEqual(W.layoutMode(1600, 900), 'desktop');
+});
+console.log(`\n${n} tests passed`);

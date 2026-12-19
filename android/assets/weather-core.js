@@ -265,6 +265,26 @@
         '. Source: GDACS. Follow local safety guidance.' };
   }
 
+  // Compact summary for home-screen / desktop widgets.
+  function widgetSummary(f, unit) {
+    if (!f || !f.current || !f.city) return { place: 'OCHAGWU World Weather', temp: '--', condition: 'Tap to open', hilo: '', icon: '\u{1F326}\uFE0F' };
+    var c = f.current, d = describe(c.code, c.isDay), today = (f.daily || [])[0] || {};
+    return { place: placeLabel(f.city), temp: fmtTemp(c.temp, unit), icon: d.icon,
+      condition: d.label + ' \u00B7 feels ' + fmtTemp(c.feelsLike, unit),
+      hilo: 'H ' + fmtTemp(today.max, unit) + '  L ' + fmtTemp(today.min, unit) +
+        (today.rainChance == null ? '' : '  Rain ' + today.rainChance + '%'),
+      updated: c.time || '' };
+  }
+  // Responsive mode for phones, split-screen halves, foldables, tablets, desktop.
+  function layoutMode(width, height) {
+    var w = Number(width) || 0, h = Number(height) || 0;
+    if (w > 0 && w <= 340) return 'mini';        // floating / PiP / narrow split half
+    if (w <= 600) return 'phone';
+    if (w <= 900) return h > w ? 'tablet-portrait' : 'foldable'; // unfolded flip/fold, small tablet
+    if (w <= 1280) return 'tablet';
+    return 'desktop';
+  }
+
   var api = { describe: describe, isRainy: isRainy, isSnowy: isSnowy, toUnit: toUnit,
     fmtTemp: fmtTemp, buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
     uvLabel: uvLabel, advice: advice, placesData: placesData, countries: countries,
@@ -272,7 +292,7 @@
     placeLabel: placeLabel, buildGeocodeUrl: buildGeocodeUrl, parseGeocode: parseGeocode,
     flagEmoji: flagEmoji, buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts,
     morningSummary: morningSummary, nightSummary: nightSummary, haversineKm: haversineKm, quakeAlert: quakeAlert,
-    gdacsAlert: gdacsAlert };
+    gdacsAlert: gdacsAlert, widgetSummary: widgetSummary, layoutMode: layoutMode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
