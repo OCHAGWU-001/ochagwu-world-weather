@@ -4,8 +4,10 @@ import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.app.PictureInPictureParams;
-import android.util.Rational;
+import android.app.ActivityOptions;
+import android.content.Intent;
+import android.graphics.Rect;
+import android.util.DisplayMetrics;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -18,6 +20,32 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void setWidget(String json) {
             WeatherWidgetProvider.saveAndRefresh(MainActivity.this, json);
+        }
+        // User-enabled OPERABLE floating window: relaunch in freeform
+        // multi-window mode (fully tappable, unlike PiP). Returns false
+        // when the device does not support freeform, so the UI can say so.
+        // Never triggered automatically (no PiP, no onUserLeaveHint).
+        @JavascriptInterface public boolean floatWindow() {
+            if (Build.VERSION.SDK_INT < 24) return false;
+            if (!getPackageManager().hasSystemFeature(
+                    PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)) return false;
+            runOnUiThread(() -> {
+                try {
+                    DisplayMetrics dm = getResources().getDisplayMetrics();
+                    int w = (int) (dm.widthPixels * 0.82), h = (int) (dm.heightPixels * 0.72);
+                    int left = (dm.widthPixels - w) / 2, top = (dm.heightPixels - h) / 3;
+                    ActivityOptions opts = ActivityOptions.makeBasic();
+                    // WINDOWING_MODE_FREEFORM=5; hidden API, set reflectively
+                    try { ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class)
+                            .invoke(opts, 5); } catch (Exception ignored) {}
+                    opts.setLaunchBounds(new Rect(left, top, left + w, top + h));
+                    Intent i = new Intent(MainActivity.this, MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+                    startActivity(i, opts.toBundle());
+                } catch (Exception ignored) { /* UI already told it may fail */ }
+            });
+            return true;
         }
         @JavascriptInterface public void requestPermission() {
             runOnUiThread(() -> {
@@ -42,18 +70,8 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
         AlertEngine.scheduleAll(this);
     }
-    // Floating window: leaving the app (Home / Recents) shrinks it into
-    // picture-in-picture on Android 8+; split-screen is handled by
-    // resizeableActivity + configChanges (no restart, CSS adapts).
-    @Override public void onUserLeaveHint() {
-        super.onUserLeaveHint();
-        if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode()) {
-            try {
-                enterPictureInPictureMode(new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(3, 4)).build());
-            } catch (Exception ignored) { /* device/launcher may refuse PiP */ }
-        }
-    }
+    // No auto-floating: minimizing/Home does nothing special. Floating
+    // is user-enabled only via the in-app Float button (freeform window).
     @Override public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }

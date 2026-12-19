@@ -63,8 +63,8 @@ Open `index.html` in a browser (no build step), or install the Android APK.
 
 WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). Package
-`com.isaac.ochagwuworldweather`, version 1.3. A ready APK is in
-`builds/ochagwu-world-weather-v1.3.apk`.
+`com.isaac.ochagwuworldweather`, version 1.4. A ready APK is in
+`builds/ochagwu-world-weather-v1.4.apk`.
 
 ## Tests
 
@@ -83,7 +83,7 @@ node tests/test_core.js   # 25 tests: dataset, geocoding, parsing, alerts, night
 
 Tap a country/state/city/LGA and see its most recognisable monument or beautiful place as a hero banner, with thumbnails in the lists. Images come from **Wikipedia / Wikimedia Commons** (free licences, no key), curated for major places (Eiffel Tower, Zuma Rock, Lekki-Ikoyi Bridge, Makurdi's River Benue bridges…). Where no free photo exists, the app shows a generated **“Welcome to …” signboard graphic** instead of a wrong or copyrighted photo. Attribution + article link appear on every photo; image URLs are cached for offline use.
 
-## Widget, split-screen, floating, tablets & foldables (v1.3) 🪟
+## Widget, split-screen, floating, tablets & foldables (v1.4) 🪟
 
 - **Android home-screen widget** — long-press home screen → Widgets →
   *World Weather*: selected place, temperature, condition icon, H/L and
@@ -93,8 +93,12 @@ Tap a country/state/city/LGA and see its most recognisable monument or beautiful
 - **Split-screen / multi-window** — `resizeableActivity` + full
   `configChanges`, so the app runs in a split half without restarting;
   the layout adapts live as you drag the divider.
-- **Floating window** — picture-in-picture on Android 8+: leave the app
-  (Home/Recents) and it shrinks to a floating 3:4 window; tap to return.
+- **Floating window (user-enabled only)** — tap **⧉ Float** in the app to
+  open it in a freeform floating window that stays fully tappable and
+  usable. The app never floats on its own: minimizing/Home does nothing
+  special (picture-in-picture was removed in v1.4 after user feedback).
+  On devices without freeform support the app says so in-app and
+  split-screen from Recents still works.
 - **Tablets & foldable/flip phones** — responsive CSS breakpoints
   (mini ≤340px floating/split half, phone, foldable/unfolded, tablet,
   desktop) with wider multi-column layouts on large screens.

@@ -307,6 +307,16 @@
 
   $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
+  // Float: user-enabled operable floating window (Android freeform).
+  // Only shown in the Android app; never auto-enters on minimize.
+  if (window.OchagwuNative && window.OchagwuNative.floatWindow) {
+    $('floatBtn').hidden = false;
+    $('floatBtn').addEventListener('click', function () {
+      var ok = false;
+      try { ok = window.OchagwuNative.floatWindow(); } catch (e) { ok = false; }
+      if (!ok) $('status').textContent = 'Floating window is not supported on this device — split-screen still works from Recents.';
+    });
+  }
   $('retryBtn').addEventListener('click', load);
   $('unitBtn').textContent = '°' + unit;
   $('unitBtn').addEventListener('click', function () {
