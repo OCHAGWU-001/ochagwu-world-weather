@@ -119,3 +119,24 @@ border-top:4px dashed #ffd94d}
 .sign-note{text-align:center;color:var(--muted);font-size:12px;font-weight:650;margin-top:7px}
 .lga.has-thumb{display:inline-flex;align-items:center;gap:8px;padding-left:8px}
 .lga .thumb{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:0 0 auto}
+
+/* ---- v1.3 responsive: split-screen, floating/PiP, foldable/flip, tablet, desktop ---- */
+.wrap{width:100%}
+@media(min-width:901px){.wrap{max-width:1180px;padding:34px 30px 48px}
+ .details{grid-template-columns:repeat(6,1fr)} .landmark img{height:300px}}
+@media(min-width:601px) and (max-width:900px){.wrap{max-width:860px;padding:24px 22px 40px}
+ .hero-main{grid-template-columns:1.1fr .9fr} .details{grid-template-columns:repeat(3,1fr)}
+ .landmark img{height:240px}}
+@media(max-width:600px){.wrap{padding:18px 12px 32px} .card{padding:16px;border-radius:16px}
+ header{gap:8px} .logo{font-size:34px}}
+/* Narrow split-screen half / floating window / PiP-sized window */
+@media(max-width:420px){.wrap{padding:10px 8px 20px} .brand p{display:none} h1{font-size:21px}
+ .logo{font-size:26px} .card{padding:12px;margin-bottom:10px} .hero h2{font-size:21px}
+ .bigtemp{font-size:52px} .cond-icon{font-size:38px} .cond{font-size:16px}
+ .landmark img{height:110px} .details{grid-template-columns:repeat(2,1fr)}
+ .day{grid-template-columns:1fr .4fr 1fr} .day .rain{display:none} .pill{padding:8px 11px}}
+@media(max-width:300px){.picker,.settings,footer,.searchbar{display:none}
+ .bigtemp{font-size:42px} .advice li{padding:8px 10px}}
+@media(orientation:landscape) and (max-height:500px){.landmark img{height:120px}
+ .wrap{padding-top:12px} .bigtemp{font-size:56px}}
+body[data-layout="desktop"] .hourly,body[data-layout="tablet"] .hourly{flex-wrap:wrap;overflow-x:visible}

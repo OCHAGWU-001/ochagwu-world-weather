@@ -63,18 +63,18 @@ Open `index.html` in a browser (no build step), or install the Android APK.
 
 WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). Package
-`com.isaac.ochagwuworldweather`, version 1.1. A ready APK is in
-`builds/ochagwu-world-weather-v1.1.apk`.
+`com.isaac.ochagwuworldweather`, version 1.3. A ready APK is in
+`builds/ochagwu-world-weather-v1.3.apk`.
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 19 tests: dataset, geocoding, parsing, alerts, night summary, relevance
+node tests/test_core.js   # 25 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout
 ```
 
 ## Roadmap
 
-- Favourite places + home-screen widget
+- Favourite places
 - Rain alerts / notifications in the Android build
 - Air-quality (AQI) panel per place
 
@@ -82,6 +82,39 @@ node tests/test_core.js   # 19 tests: dataset, geocoding, parsing, alerts, night
 ## Landmark photos 📸
 
 Tap a country/state/city/LGA and see its most recognisable monument or beautiful place as a hero banner, with thumbnails in the lists. Images come from **Wikipedia / Wikimedia Commons** (free licences, no key), curated for major places (Eiffel Tower, Zuma Rock, Lekki-Ikoyi Bridge, Makurdi's River Benue bridges…). Where no free photo exists, the app shows a generated **“Welcome to …” signboard graphic** instead of a wrong or copyrighted photo. Attribution + article link appear on every photo; image URLs are cached for offline use.
+
+## Widget, split-screen, floating, tablets & foldables (v1.3) 🪟
+
+- **Android home-screen widget** — long-press home screen → Widgets →
+  *World Weather*: selected place, temperature, condition icon, H/L and
+  rain chance, resizable (about 3×2 up to 4×3), tap opens the app. It
+  updates whenever a forecast loads in the app and on the system's
+  30-minute widget refresh.
+- **Split-screen / multi-window** — `resizeableActivity` + full
+  `configChanges`, so the app runs in a split half without restarting;
+  the layout adapts live as you drag the divider.
+- **Floating window** — picture-in-picture on Android 8+: leave the app
+  (Home/Recents) and it shrinks to a floating 3:4 window; tap to return.
+- **Tablets & foldable/flip phones** — responsive CSS breakpoints
+  (mini ≤340px floating/split half, phone, foldable/unfolded, tablet,
+  desktop) with wider multi-column layouts on large screens.
+
+## Windows version 🪟
+
+A real single-file Windows app, `OchagwuWorldWeather.exe` (x64, ~2.8 MB,
+resources embedded — no installer, just double-click; Windows may show a
+SmartScreen prompt for unsigned apps: *More info → Run anyway*).
+Same worldwide weather app in a desktop window, plus:
+
+- **📌 Widget mode** button — shrinks to a small 360×480
+  **always-on-top floating widget**; press again for the full window
+- **System tray** icon showing your place + temperature, with
+  widget-mode / open / quit menu
+
+Build it yourself: `cd windows && bash build-windows.sh`
+(Neutralinojs shell; downloads its binaries, embeds the web app).
+Source: `windows/neutralino.config.json`, `desktop.js`.
+
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds
 (Dec 2026): vanilla JS, shared core logic, Node tests, Android APK.

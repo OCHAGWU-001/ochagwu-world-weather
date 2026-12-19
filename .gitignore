@@ -5,3 +5,7 @@ android/debug.keystore
 builds/
 *.idsig
 __pycache__/
+windows/node_modules/
+windows/dist/
+windows/bin/
+windows/resources/

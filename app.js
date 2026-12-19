@@ -210,7 +210,25 @@
         '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') + '</div></div>';
     }).join('');
     setStatus(note || '', warn);
+    pushWidget(f);
   }
+  function pushWidget(f) {
+    try {
+      var s = W.widgetSummary(f, unit);
+      if (window.OchagwuNative && window.OchagwuNative.setWidget) {
+        window.OchagwuNative.setWidget(JSON.stringify(s));
+      }
+      if (window.ochagwuDesktop && window.ochagwuDesktop.setWidget) {
+        window.ochagwuDesktop.setWidget(s);
+      }
+    } catch (e) { /* widget bridge absent on plain web */ }
+  }
+  function applyLayout() {
+    document.body.dataset.layout = W.layoutMode(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener('resize', applyLayout);
+  window.addEventListener('orientationchange', applyLayout);
+  applyLayout();
 
   function setStatus(msg, warn) {
     $('status').textContent = msg;
