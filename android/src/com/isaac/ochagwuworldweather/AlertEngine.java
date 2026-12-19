@@ -28,7 +28,7 @@ import java.util.TimeZone;
 public class AlertEngine {
     static final String PREFS = "ochagwu_world_weather";
     static final String CHANNEL = "ochagwu_alerts";
-    static final int REQ_SUNRISE = 101, REQ_CHECK = 102;
+    static final int REQ_SUNRISE = 101, REQ_CHECK = 102, REQ_NIGHT = 103;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -40,6 +40,7 @@ public class AlertEngine {
             SharedPreferences.Editor e = prefs(c).edit();
             if (s != null) {
                 e.putBoolean("morning", s.optBoolean("morning"));
+                e.putBoolean("night", s.optBoolean("night"));
                 e.putBoolean("extreme", s.optBoolean("extreme"));
                 e.putBoolean("quake", s.optBoolean("quake"));
                 e.putBoolean("storm", s.optBoolean("storm"));
@@ -58,7 +59,7 @@ public class AlertEngine {
 
     static boolean anyOn(Context c) {
         SharedPreferences p = prefs(c);
-        return p.getBoolean("morning", false) || p.getBoolean("extreme", false)
+        return p.getBoolean("morning", false) || p.getBoolean("night", false) || p.getBoolean("extreme", false)
             || p.getBoolean("quake", false) || p.getBoolean("storm", false);
     }
 
@@ -100,12 +101,26 @@ public class AlertEngine {
         } else {
             am.cancel(pending(c, REQ_SUNRISE, "com.isaac.ochagwuworldweather.SUNRISE"));
         }
+
+        // 🌙 Good night: 21:00 local time for the selected place, rescheduled
+        // daily by the receiver (and restored on boot via scheduleAll).
+        if (p.getBoolean("night", false)) {
+            long at = nextNinePm(c);
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at,
+                    pending(c, REQ_NIGHT, "com.isaac.ochagwuworldweather.NIGHT"));
+            } catch (SecurityException se) {
+                am.set(AlarmManager.RTC_WAKEUP, at, pending(c, REQ_NIGHT, "com.isaac.ochagwuworldweather.NIGHT"));
+            }
+        } else {
+            am.cancel(pending(c, REQ_NIGHT, "com.isaac.ochagwuworldweather.NIGHT"));
+        }
     }
 
     static String get(String url) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(15000); con.setReadTimeout(20000);
-        con.setRequestProperty("User-Agent", "WorldWeather/2.0 (Isaac Ochagwu Ijachi)");
+        con.setRequestProperty("User-Agent", "WorldWeather/1.1 (Isaac Ochagwu Ijachi)");
         BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), "UTF-8"));
         StringBuilder sb = new StringBuilder(); String line;
         while ((line = r.readLine()) != null) sb.append(line).append('\n');
@@ -143,7 +158,8 @@ public class AlertEngine {
         String url = "https://api.open-meteo.com/v1/forecast?latitude=" + p.getFloat("lat", 6.5244f)
             + "&longitude=" + p.getFloat("lon", 3.3792f)
             + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"
-            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,uv_index_max"
+            + "&hourly=temperature_2m,weather_code,precipitation_probability"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max"
             + "&timezone=auto&forecast_days=2";
         return new JSONObject(get(url));
     }
@@ -181,6 +197,110 @@ public class AlertEngine {
         } catch (Exception e) {
             notify(c, "morning", "🌅 Good morning, " + name + "!",
                 "Open OCHAGWU World Weather for today's forecast and preparation tips.");
+        }
+        scheduleAll(c);
+    }
+
+
+    // Place timezone (from bundled/geocoded place, refreshed from forecast);
+    // falls back to device timezone if unknown/invalid.
+    static TimeZone placeTz(Context c) {
+        String id = prefs(c).getString("placeTz", "");
+        if (id != null && !id.isEmpty()) {
+            for (String known : TimeZone.getAvailableIDs()) {
+                if (known.equals(id)) return TimeZone.getTimeZone(id);
+            }
+        }
+        return TimeZone.getDefault();
+    }
+
+    static long nextNinePm(Context c) {
+        Calendar cal = Calendar.getInstance(placeTz(c));
+        cal.set(Calendar.HOUR_OF_DAY, 21); cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return cal.getTimeInMillis();
+    }
+
+    // 🌙 Good-night (21:00 place-local): overnight outlook + preparation tips.
+    // Cold -> cover up / heater; hot -> AC or fan; rain/storm/dust/humidity/
+    // wind -> practical home tips. Mirrors nightSummary() in weather-core.js.
+    static void runNight(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("night", false)) return;
+        String name = p.getString("placeName", "your place");
+        double lat = p.getFloat("lat", 6.5244f), lon = p.getFloat("lon", 3.3792f);
+        try {
+            JSONObject f = forecast(c);
+            String ftz = f.optString("timezone", "");
+            if (!ftz.isEmpty()) p.edit().putString("placeTz", ftz).apply();
+            JSONObject cur = f.getJSONObject("current");
+            JSONObject daily = f.getJSONObject("daily");
+            JSONObject hourly = f.optJSONObject("hourly");
+            double curTemp = cur.getDouble("temperature_2m");
+            double hum = cur.optDouble("relative_humidity_2m", -1);
+            double wind = cur.optDouble("wind_speed_10m", 0);
+            int curCode = cur.getInt("weather_code");
+            int tmr = daily.getJSONArray("weather_code").length() > 1 ? 1 : 0;
+            double low = daily.getJSONArray("temperature_2m_min").getDouble(tmr);
+            double high = daily.getJSONArray("temperature_2m_max").getDouble(tmr);
+            int rain = daily.getJSONArray("precipitation_probability_max").optInt(tmr, -1);
+            int tmrCode = daily.getJSONArray("weather_code").getInt(tmr);
+            boolean storm = curCode >= 95 || tmrCode >= 95;
+            boolean snowy = (tmrCode >= 71 && tmrCode <= 77) || tmrCode == 85 || tmrCode == 86;
+            boolean rainy = tmrCode >= 51;
+            if (hourly != null) {
+                JSONArray times = hourly.getJSONArray("time");
+                JSONArray temps = hourly.getJSONArray("temperature_2m");
+                JSONArray codes = hourly.getJSONArray("weather_code");
+                JSONArray chances = hourly.optJSONArray("precipitation_probability");
+                boolean first = true; int seen = 0;
+                for (int i = 0; i < times.length() && seen < 12; i++) {
+                    String ts = times.getString(i);
+                    if (ts.length() < 13) continue;
+                    int hr = Integer.parseInt(ts.substring(11, 13));
+                    if (hr < 21 && hr >= 6) continue;
+                    double tv = temps.getDouble(i);
+                    if (first || tv < low) low = tv;
+                    first = false; seen++;
+                    int code = codes.getInt(i);
+                    if (code >= 95) storm = true;
+                    if ((code >= 71 && code <= 77) || code == 85 || code == 86) snowy = true;
+                    if (code >= 51) rainy = true;
+                    if (chances != null && !chances.isNull(i)) {
+                        rain = Math.max(rain, chances.getInt(i));
+                    }
+                }
+            }
+            double dust = -1, pm10 = -1;
+            try {
+                JSONObject air = new JSONObject(get(
+                    "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat
+                    + "&longitude=" + lon + "&current=pm10,dust&timezone=auto"));
+                JSONObject ac = air.optJSONObject("current");
+                if (ac != null) { dust = ac.optDouble("dust", -1); pm10 = ac.optDouble("pm10", -1); }
+            } catch (Exception ignored) { }
+            StringBuilder tips = new StringBuilder();
+            if (storm) tips.append("⛈️ Thunderstorm tonight — stay indoors, unplug sensitive electronics, keep away from windows. ");
+            if (snowy || low <= 5) tips.append("🥶 Very cold night (" + Math.round(low) + "°C) — cover up properly with warm clothing and a thick blanket, and use a heater if you have one. Keep windows shut against the cold. ");
+            else if (low <= 12) tips.append("🧥 Cold night (" + Math.round(low) + "°C) — cover up properly, warm clothing and blanket; a heater will help if you have one. ");
+            else if (low <= 18) tips.append("🧣 Cool night (" + Math.round(low) + "°C) — a blanket and light jacket for early morning will keep you comfortable. ");
+            if (low >= 27 || curTemp >= 32) tips.append("🥵 Hot night ahead — switch on the AC or a fan to cool off, wear light clothing and keep drinking water before bed. ");
+            if (!storm && (rainy || rain >= 60)) tips.append("🌧️ Rain tonight (" + (rain < 0 ? "—" : rain + "%") + " chance) — close windows, bring in or secure items outside, and keep an umbrella ready for the morning. ");
+            else if (!storm && rain >= 30) tips.append("🌦️ Some rain possible overnight (" + rain + "%) — close windows just in case and keep an umbrella handy for morning. ");
+            if (dust >= 150 || pm10 >= 250) tips.append("🌫️ Dusty air tonight — keep windows closed, and mask up if you must go out early tomorrow. ");
+            if (hum >= 85 && (curTemp >= 27 || low >= 24)) tips.append("💦 Humid night (" + Math.round(hum) + "%) — a fan or AC on dry mode will help you sleep; light bedding is best. ");
+            if (wind >= 40) tips.append("💨 Strong wind tonight (" + Math.round(wind) + " km/h) — secure loose items outside and shut windows firmly. ");
+            if (tips.length() == 0) tips.append("😴 A calm, comfortable night ahead — open a window for fresh air if you like, and rest well. ");
+            notify(c, "night", "🌙 Good night, " + name + "!",
+                "Overnight low " + Math.round(low) + "°C, tomorrow up to " + Math.round(high)
+                + "°C, rain chance " + (rain < 0 ? "—" : rain + "%") + ". "
+                + tips.toString().trim() + " Sleep well! 🌙");
+        } catch (Exception e) {
+            notify(c, "night", "🌙 Good night, " + name + "!",
+                "Open OCHAGWU World Weather for tonight's outlook and preparation tips. Sleep well! 🌙");
         }
         scheduleAll(c);
     }

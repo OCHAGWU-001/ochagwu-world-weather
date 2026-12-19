@@ -12,7 +12,7 @@
   }
   var openCountry = place.country || 'Nigeria';
   var forecast = null;
-  var settings = { morning: false, extreme: false, quake: false, storm: false };
+  var settings = { morning: false, night: false, extreme: false, quake: false, storm: false };
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem('ow-settings') || '{}')); } catch (e) { /* defaults */ }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -193,7 +193,7 @@
       ? 'On: ' + on.join(', ') + ' for ' + place.name + '. Tap “Enable notifications” once to allow permission.'
       : 'All notifications off.';
   }
-  [['setMorning', 'morning'], ['setExtreme', 'extreme'], ['setQuake', 'quake'], ['setStorm', 'storm']]
+  [['setMorning', 'morning'], ['setNight', 'night'], ['setExtreme', 'extreme'], ['setQuake', 'quake'], ['setStorm', 'storm']]
     .forEach(function (pair) {
       var el = $(pair[0]);
       el.checked = !!settings[pair[1]];
@@ -208,7 +208,10 @@
         $('setStatus').textContent = p === 'granted'
           ? '✅ Notifications allowed in this browser. In the Android app they also work in the background.'
           : 'Notifications not allowed (' + p + ') — enable them in browser/app settings to get alerts.';
-        if (p === 'granted' && forecast && settings.morning) {
+        if (p === 'granted' && forecast && settings.night && !settings.morning) {
+          var m = W.nightSummary(forecast);
+          new Notification(m.title, { body: m.body });
+        } else if (p === 'granted' && forecast && settings.morning) {
           var m = W.morningSummary(forecast);
           new Notification(m.title, { body: m.body });
         }
@@ -233,4 +236,18 @@
   renderPicker();
   saveSettings();
   load();
+
+  // Web good-night: while this page stays open, fire once at 21:00 browser-local
+  // time (Android app does this in the background in the place's timezone).
+  setInterval(function () {
+    if (!settings.night || !forecast || !('Notification' in window) ||
+        Notification.permission !== 'granted') return;
+    var now = new Date();
+    if (now.getHours() !== 21 || now.getMinutes() > 4) return;
+    var key = 'ow-night-sent-' + now.toISOString().slice(0, 10);
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    var m = W.nightSummary(forecast);
+    new Notification(m.title, { body: m.body });
+  }, 60000);
 })();

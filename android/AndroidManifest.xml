@@ -15,6 +15,7 @@
             <intent-filter>
                 <action android:name="com.isaac.ochagwuworldweather.SUNRISE"/>
                 <action android:name="com.isaac.ochagwuworldweather.CHECK"/>
+                <action android:name="com.isaac.ochagwuworldweather.NIGHT"/>
             </intent-filter>
         </receiver>
         <receiver android:name=".AlertReceiver" android:exported="true">

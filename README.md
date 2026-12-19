@@ -28,6 +28,12 @@ Plain-language preparation advice before you head out, wherever you are.
 
 - 🌅 **Sunrise "Good morning"** — today's weather + how to prepare, at the
   selected place's local sunrise
+- 🌙 **"Good night" at 9pm local** — overnight low, tomorrow's high and rain
+  chance in the selected place's timezone, with interactive tips: extreme
+  cold → cover up properly, warm clothing/blanket, use a heater; hot night
+  → AC or fan to cool off, light clothing, hydrate; rain/storm → close
+  windows, secure items, umbrella for morning; dust, humidity and wind
+  tips too. Separate opt-in toggle, rescheduled daily
 - ⚠️ **Extreme weather** — thunderstorm, heavy rain/snow, extreme heat/cold,
   very high humidity, dangerous wind, extreme UV, heavy dust / poor air
   (checked every 3 hours, deduped so you are never spammed)
@@ -57,13 +63,13 @@ Open `index.html` in a browser (no build step), or install the Android APK.
 
 WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). Package
-`com.isaac.ochagwuworldweather`, version 1.0. A ready APK is in
-`builds/ochagwu-world-weather-v1.0.apk`.
+`com.isaac.ochagwuworldweather`, version 1.1. A ready APK is in
+`builds/ochagwu-world-weather-v1.1.apk`.
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 15 tests: dataset, geocoding, parsing, alerts, relevance
+node tests/test_core.js   # 19 tests: dataset, geocoding, parsing, alerts, night summary, relevance
 ```
 
 ## Roadmap

@@ -10,6 +10,7 @@ public class AlertReceiver extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 if (action.endsWith("SUNRISE")) AlertEngine.runSunrise(ctx);
+                else if (action.endsWith("NIGHT")) AlertEngine.runNight(ctx);
                 else if (action.endsWith("CHECK")) AlertEngine.runChecks(ctx);
                 else AlertEngine.scheduleAll(ctx); // boot / app update
             } finally { result.finish(); }

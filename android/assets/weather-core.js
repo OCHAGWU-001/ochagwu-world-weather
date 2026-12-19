@@ -188,6 +188,53 @@
         '. Sunrise ' + (today.sunrise ? today.sunrise.slice(11, 16) : '—') +
         (f.timezone ? ' (' + f.timezone + ')' : '') + '. ' + prep };
   }
+// 🌙 Good-night summary: overnight outlook + interactive preparation tips.
+  // Cold -> cover up / heater; hot night -> AC or fan; rain/storm/dust/
+  // humidity/wind -> practical home tips. Sent ~21:00 local (opt-in).
+  function nightSummary(f, air) {
+    var c = f.current || {}, today = f.daily[0] || {}, tomorrow = f.daily[1] || today;
+    var night = (f.hourly || []).filter(function (h) {
+      var hr = +String(h.time).slice(11, 13); return hr >= 21 || hr < 6;
+    }).slice(0, 12);
+    var temps = night.map(function (h) { return h.temp; })
+      .filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    var low = temps.length ? Math.min.apply(null, temps) : tomorrow.min;
+    var chances = night.map(function (h) { return h.rainChance; })
+      .filter(function (v) { return v !== null && v !== undefined && !isNaN(v); });
+    var rain = chances.length ? Math.max.apply(null, chances) : tomorrow.rainChance;
+    var codes = night.map(function (h) { return h.code; });
+    var storm = codes.some(function (x) { return x >= 95; }) || c.code >= 95 || tomorrow.code >= 95;
+    var snowy = codes.some(function (x) { return (x >= 71 && x <= 77) || x === 85 || x === 86; });
+    var rainy = codes.some(isRainy) || isRainy(tomorrow.code || 0);
+    var tips = [];
+    if (storm) tips.push('⛈️ Thunderstorm tonight — stay indoors, unplug sensitive electronics, keep away from windows.');
+    if (snowy || (low !== null && low !== undefined && low <= 5))
+      tips.push('🥶 Very cold night (' + fmtTemp(low, 'C') + ') — cover up properly with warm clothing and a thick blanket, and use a heater if you have one. Keep windows shut against the cold.');
+    else if (low !== null && low !== undefined && low <= 12)
+      tips.push('🧥 Cold night (' + fmtTemp(low, 'C') + ') — cover up properly, warm clothing and blanket; a heater will help if you have one.');
+    else if (low !== null && low !== undefined && low <= 18)
+      tips.push('🧣 Cool night (' + fmtTemp(low, 'C') + ') — a blanket and light jacket for early morning will keep you comfortable.');
+    if ((low !== null && low !== undefined && low >= 27) || c.temp >= 32)
+      tips.push('🥵 Hot night ahead — switch on the AC or a fan to cool off, wear light clothing and keep drinking water before bed.');
+    if (!storm && (rainy || (rain || 0) >= 60))
+      tips.push('🌧️ Rain tonight (' + (rain == null ? '—' : rain + '%') + ' chance) — close windows, bring in or secure items outside, and keep an umbrella ready for the morning.');
+    else if (!storm && (rain || 0) >= 30)
+      tips.push('🌦️ Some rain possible overnight (' + rain + '%) — close windows just in case and keep an umbrella handy for morning.');
+    if (air && ((air.dust != null && air.dust >= 150) || (air.pm10 != null && air.pm10 >= 250)))
+      tips.push('🌫️ Dusty air tonight — keep windows closed, and mask up if you must go out early tomorrow.');
+    if (c.humidity !== null && c.humidity !== undefined && c.humidity >= 85 && (c.temp >= 27 || (low || 0) >= 24))
+      tips.push('💦 Humid night (' + Math.round(c.humidity) + '%) — a fan or AC on dry mode will help you sleep; light bedding is best.');
+    if (c.windKph >= 40)
+      tips.push('💨 Strong wind tonight (' + Math.round(c.windKph) + ' km/h) — secure loose items outside and shut windows firmly.');
+    if (!tips.length)
+      tips.push('😴 A calm, comfortable night ahead — open a window for fresh air if you like, and rest well.');
+    return {
+      title: '🌙 Good night, ' + f.city.name + '!',
+      body: 'Overnight low ' + fmtTemp(low, 'C') + ', tomorrow up to ' + fmtTemp(tomorrow.max, 'C') +
+        ', rain chance ' + (rain == null ? '—' : rain + '%') + '. ' +
+        tips.slice(0, 3).join(' ') + ' Sleep well! 🌙'
+    };
+  }
   function haversineKm(lat1, lon1, lat2, lon2) {
     var R = 6371, p = Math.PI / 180;
     var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
@@ -224,7 +271,7 @@
     citiesOf: citiesOf, allCities: allCities, searchBundled: searchBundled,
     placeLabel: placeLabel, buildGeocodeUrl: buildGeocodeUrl, parseGeocode: parseGeocode,
     flagEmoji: flagEmoji, buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts,
-    morningSummary: morningSummary, haversineKm: haversineKm, quakeAlert: quakeAlert,
+    morningSummary: morningSummary, nightSummary: nightSummary, haversineKm: haversineKm, quakeAlert: quakeAlert,
     gdacsAlert: gdacsAlert };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
