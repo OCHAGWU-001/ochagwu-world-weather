@@ -140,3 +140,40 @@ border-top:4px dashed #ffd94d}
 @media(orientation:landscape) and (max-height:500px){.landmark img{height:120px}
  .wrap{padding-top:12px} .bigtemp{font-size:56px}}
 body[data-layout="desktop"] .hourly,body[data-layout="tablet"] .hourly{flex-wrap:wrap;overflow-x:visible}
+
+/* ---- v1.5: two-source check, air quality, rain outlook, graph, favourites ---- */
+.compare{margin-top:18px;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:rgba(20,121,201,.07)}
+body.night .compare{background:rgba(20,121,201,.14)}
+.compare h4{font-size:15px;margin-bottom:10px}
+.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.compare .cell{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:var(--card)}
+.compare .cell .k{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.compare .cell .v{font-size:22px;font-weight:800;margin-top:3px}
+.compare .cell.avg{outline:2px solid var(--green)}
+.compare .note{margin-top:10px;font-size:13px;color:var(--muted);font-weight:600;line-height:1.5}
+.compare .note a{color:inherit}
+.alerts{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+.alerts .alert{background:rgba(245,166,35,.16);border:1px solid rgba(245,166,35,.55);border-radius:14px;padding:11px 14px;font-weight:650;line-height:1.45}
+.fav-btn{margin-top:12px}
+#favBox{margin-bottom:16px}
+.airbox{margin-top:14px}
+.airbox .air-head{font-weight:800;margin-bottom:8px}
+.rain-text{font-weight:750;font-size:17px;margin-bottom:12px}
+.rain-bars{display:flex;align-items:flex-end;gap:4px;height:84px;border-bottom:2px solid var(--line);padding:0 2px}
+.rain-bars .rb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.rain-bars .rb i{display:block;width:100%;max-width:34px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#37b6ff,#1479c9);min-height:2px}
+.rain-bars .rb.dry i{background:rgba(120,160,190,.3)}
+.rain-bars .rb span{font-size:10px;font-weight:700;color:var(--muted);margin-top:4px}
+.hourly-graph{margin-bottom:12px}
+.hourly-graph svg{width:100%;height:auto;display:block}
+.hour .mm{color:#1479c9;font-weight:700;font-size:12px}
+.day .extra{display:block;color:var(--muted);font-weight:600;font-size:12px;margin-top:2px}
+@media(max-width:420px){.compare .cell .v{font-size:18px}.rain-bars .rb span{font-size:9px}}
+
+/* Play-standard polish: edge-to-edge safe areas (targetSdk 35+), keyboard
+   focus visibility, reduced motion. */
+.wrap{padding-top:calc(26px + env(safe-area-inset-top,0px));
+padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.cloud{animation:none}
+.pill:hover,.chip:hover,.lga:hover{transform:none}}

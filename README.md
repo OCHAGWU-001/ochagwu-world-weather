@@ -13,9 +13,27 @@ Plain-language preparation advice before you head out, wherever you are.
 - **Browse by country** — tap a country, see its major cities (capital
   first), tap a city; bundled data works offline
 - **Current conditions** — temperature, feels-like, humidity, wind (speed +
-  compass direction), pressure, UV index, sunrise/sunset
-- **Next 24 hours** — hourly temperature, condition icon and rain chance
-- **7-day forecast** — daily high/low with temperature range bars and rain chance
+  compass direction + gusts), pressure, dew point (with comfort label),
+  visibility, cloud cover, rain now, UV index, sunrise/sunset + daylight
+  length, and moon phase/illumination (calculated on device, labelled)
+- **🌡️ Two-source temperature check (v1.5)** — Open-Meteo vs **MET Norway**
+  side by side: both temperatures, the signed difference and the average,
+  with model update time. If the second source is unreachable the app says
+  so and carries on with Open-Meteo alone
+- **🌧️ Rain outlook — next 4 hours (v1.5)** — 15-minute rain bars (mm) with
+  a plain-language start time; labelled a model estimate (interpolated from
+  hourly data in many regions)
+- **🍃 Air quality (v1.5)** — EU + US AQI with labels, PM2.5, PM10 and dust
+  (modelled CAMS estimate via Open-Meteo, not a street sensor)
+- **⭐ Favourite places (v1.5)** — save up to 12 places on device, one tap
+  to switch
+- **⚠️ In-app severe-weather banner (v1.5)** — thunderstorm, heavy
+  rain/snow, extreme heat/cold, humidity, wind, UV and dust warnings shown
+  in the app, not only as notifications
+- **Next 24 hours** — temperature graph (original SVG) plus hourly cards:
+  temperature, feels-like, condition, rain chance, rain mm and gusts
+- **7-day forecast** — daily high/low with temperature range bars, rain
+  chance, feels-like range, rain total (mm), max gusts and UV
 - **Advice engine** — umbrella, heat, cold/snow, UV, wind and thunderstorm
   tips in plain language
 - **Local timezone per place** — times shown in the place's own timezone
@@ -48,7 +66,11 @@ never replace, official local warnings.
 
 ## Data
 
-- Weather + geocoding: [Open-Meteo](https://open-meteo.com) — free, **no API key**
+- Weather + geocoding + air quality: [Open-Meteo](https://open-meteo.com) — free, **no API key**
+- Second-source check: **Data from [MET Norway](https://api.met.no)**
+  (Locationforecast 2.0 compact, CC BY 4.0, free, no API key; identifying
+  User-Agent sent by the Android app, coordinates rounded to 4 decimals,
+  responses cached ≥30 min per MET terms; no Yr branding used)
 - Countries/capitals: dr5hn/countries-states-cities-database (ODbL)
 - Bundled cities/coordinates/population/timezones: GeoNames `cities15000`
   (CC BY 4.0), top 15 per country by population, capital first —
@@ -63,18 +85,18 @@ Open `index.html` in a browser (no build step), or install the Android APK.
 
 WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). Package
-`com.isaac.ochagwuworldweather`, version 1.4. A ready APK is in
-`builds/ochagwu-world-weather-v1.4.apk`.
+`com.isaac.ochagwuworldweather`, version 1.5 (versionCode 6, minSdk 24, targetSdk 36). A ready APK is in
+`builds/ochagwu-world-weather-v1.5.apk`.
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 25 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout
+node tests/test_core.js   # 34 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout,
+# MET Norway second source, comparison/averaging/failure, air quality, moon, rain outlook, graph, favourites
 ```
 
 ## Roadmap
 
-- Favourite places
 - Rain alerts / notifications in the Android build
 - Air-quality (AQI) panel per place
 
@@ -118,6 +140,51 @@ Same worldwide weather app in a desktop window, plus:
 Build it yourself: `cd windows && bash build-windows.sh`
 (Neutralinojs shell; downloads its binaries, embeds the web app).
 Source: `windows/neutralino.config.json`, `desktop.js`.
+
+
+## Google Play readiness (utility app)
+
+Prepared to Play standard; **not yet published** — publishing, the developer
+account and any payment need Isaac's own approval/steps (below).
+
+- **Package / version:** `com.isaac.ochagwuworldweather`, versionName 1.5,
+  versionCode 6, minSdk 24, **targetSdk 36** (Android 16 — Play requirement
+  for new apps since 31 Aug 2026). Code compiles against the android-34 jar
+  locally (no API 35/36-only APIs); install the android-36 platform and
+  verify on an Android 16 device (edge-to-edge safe areas are in the CSS)
+  before submitting.
+- **Signing:** the APK from `android/build-apk.sh` is debug-signed for
+  sideloading only. Play needs an **AAB** signed with a private release
+  keystore + Play App Signing. The release keystore must be created and
+  backed up by Isaac and **never** committed to this repo or shared in chat
+  (`debug.keystore` is git-ignored).
+- **Icon:** adaptive icon (foreground/background, round variant) + legacy
+  mipmaps. A 512×512 Play listing icon still needs exporting.
+- **Privacy policy:** draft in [`PRIVACY.md`](PRIVACY.md) — must be hosted
+  at a public URL and linked in Play Console.
+- **Data safety (draft answers):** no account, no ads, no analytics, no
+  device-location permission; the coordinates of the place the user picks
+  are sent to Open-Meteo / MET Norway (and USGS/GDACS/Wikimedia if those
+  features are used) to fetch data; favourites/settings/cache stay on
+  device. Declare "approximate location shared for app functionality" only
+  as Play's form requires for user-entered place coordinates — confirm
+  wording in Play Console at submission.
+- **Permissions (minimal):** INTERNET + ACCESS_NETWORK_STATE (forecasts),
+  POST_NOTIFICATIONS (opt-in alerts only, runtime-requested),
+  RECEIVE_BOOT_COMPLETED (reschedule opt-in alerts). No location, contacts,
+  storage or exact-alarm permission.
+- **Content rating:** general-audience weather utility, no UGC/chat/ads/
+  purchases — expect Everyone; questionnaire still to complete in Console.
+- **Accessibility:** labelled controls, keyboard focus outlines,
+  reduced-motion support, responsive phone/tablet/foldable layouts.
+- **Store listing gaps:** 512×512 icon, feature graphic (1024×500),
+  phone screenshots (have UI screenshot; need Play-size set), short/full
+  description, category (Weather), contact email, privacy-policy URL.
+- **Isaac-only steps:** create/verify the Play Console developer account
+  (identity verification + one-time $25 fee — approval needed before any
+  payment), create + back up the release keystore, host the privacy
+  policy, complete data-safety/content-rating forms, closed testing if
+  Play requires it for new personal accounts.
 
 
 Built by **Isaac Ochagwu Ijachi** 🇳🇬 — part of the daily GitHub app builds

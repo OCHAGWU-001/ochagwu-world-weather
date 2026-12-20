@@ -63,6 +63,11 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true); // offline forecast cache
+        // Identifying User-Agent: MET Norway (second weather source) terms
+        // require the app to name itself + a contact/URL on every request.
+        s.setUserAgentString("OCHAGWUWorldWeather/1.5 "
+            + "(+https://github.com/OCHAGWU-001/ochagwu-world-weather) "
+            + s.getUserAgentString());
         s.setAllowFileAccess(true);
         web.addJavascriptInterface(new Bridge(), "OchagwuNative");
         web.setWebViewClient(new WebViewClient());

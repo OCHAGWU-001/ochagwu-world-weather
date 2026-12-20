@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OCHAGWU World Weather 🌍 — forecast for any place on Earth</title>
-<meta name="description" content="Live weather for cities, towns and local areas worldwide: search any place on Earth or browse by country. Hourly and 7-day forecast, sunrise and safety alerts. Free Open-Meteo data, offline cache.">
+<meta name="description" content="Live weather for cities, towns and local areas worldwide: search any place on Earth or browse by country. Hourly graph, rain outlook, air quality, two-source temperature check, 7-day forecast and safety alerts. Free Open-Meteo + MET Norway data, offline cache.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,6 +25,10 @@
     <input id="search" type="search" placeholder="Search any city, town or local area — e.g. Makurdi, London, Tokyo…" aria-label="Search any place worldwide">
   </div>
   <section class="card picker">
+    <div id="favBox" hidden>
+      <h3>⭐ My favourite places</h3>
+      <div id="favourites" class="lgas" aria-label="Favourite places"></div>
+    </div>
     <h3>📍 Browse by country, then pick a city</h3>
     <div id="states" class="states" aria-label="Countries"></div>
     <div id="regionBanner"></div>
@@ -39,6 +43,7 @@
 
   <section id="hero" class="card hero" hidden>
     <div id="heroBanner"></div>
+    <div id="alertsBox" class="alerts" hidden></div>
     <div class="hero-main">
       <div>
         <h2 id="cityName"></h2>
@@ -46,14 +51,25 @@
         <div class="bigtemp"><span id="temp"></span><span id="condIcon" class="cond-icon"></span></div>
         <p id="cond" class="cond"></p>
         <p id="hilo" class="muted"></p>
+        <button id="favBtn" class="pill fav-btn" title="Save this place as a favourite">☆ Save favourite</button>
       </div>
       <ul id="advice" class="advice"></ul>
     </div>
+    <div id="sourceCompare" class="compare" aria-live="polite"></div>
     <div class="details" id="details"></div>
+    <div id="airBox" class="airbox"></div>
+  </section>
+
+  <section id="rainCard" class="card" hidden>
+    <h3>🌧️ Rain outlook — next 4 hours <small class="muted">(15-minute model estimate)</small></h3>
+    <p id="rainText" class="rain-text"></p>
+    <div id="rainBars" class="rain-bars" aria-label="Rain amount every 15 minutes"></div>
+    <p class="muted small">Bars = expected rain (mm) each 15 minutes from Open-Meteo model data — in many regions this is interpolated from hourly data, so treat timing as a guide, not a promise for your street.</p>
   </section>
 
   <section id="hourlyCard" class="card" hidden>
     <h3>Next 24 hours</h3>
+    <div id="hourlyGraph" class="hourly-graph"></div>
     <div id="hourly" class="hourly"></div>
   </section>
 
@@ -82,7 +98,7 @@
   </section>
 
   <footer>
-    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · USGS · GDACS (free, no key) · Countries: dr5hn database (ODbL) · Cities: GeoNames (CC BY 4.0) ·
+    Data: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · Data from <a href="https://api.met.no" target="_blank" rel="noopener">MET Norway</a> (CC BY 4.0) · USGS · GDACS (free, no key) · Countries: dr5hn database (ODbL) · Cities: GeoNames (CC BY 4.0) ·
     Times in each place's own timezone · Place photos: Wikipedia / Wikimedia Commons (free licences) · Built by <strong>Isaac Ochagwu Ijachi</strong> 🇳🇬
   </footer>
 </main>
