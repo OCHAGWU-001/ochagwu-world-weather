@@ -1,5 +1,7 @@
 // OCHAGWU World Weather core — pure logic shared by web UI, Android app and tests.
 // Weather + geocoding: Open-Meteo (free, no API key) https://open-meteo.com
+// Second-source check: MET Norway Locationforecast (free, no API key,
+// CC BY 4.0 — "Data from MET Norway") https://api.met.no
 // Bundled countries/major cities: world-data.js (dr5hn ODbL + GeoNames CC BY 4.0).
 (function (root) {
   'use strict';
@@ -33,6 +35,17 @@
   function fmtTemp(celsius, unit) {
     var v = toUnit(celsius, unit);
     return v === null ? '—' : Math.round(v) + '°' + (unit === 'F' ? 'F' : 'C');
+  }
+  // One-decimal temperature (source comparison, where ~1-2° matters).
+  function fmtTemp1(celsius, unit) {
+    var v = toUnit(celsius, unit);
+    return v === null ? '—' : v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
+  }
+  // Signed temperature DIFFERENCE: scale only, no °F offset.
+  function fmtDiff(diffCelsius, unit) {
+    if (diffCelsius === null || diffCelsius === undefined || isNaN(diffCelsius)) return '—';
+    var v = unit === 'F' ? diffCelsius * 9 / 5 : diffCelsius;
+    return (v > 0 ? '+' : '') + v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
   }
 
   // ---- Places: bundled countries -> major cities (world-data.js) ----
@@ -94,9 +107,10 @@
   function buildUrl(place) {
     var q = [
       'latitude=' + place.lat, 'longitude=' + place.lon,
-      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure',
-      'hourly=temperature_2m,weather_code,precipitation_probability,is_day',
-      'daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,dew_point_2m,visibility,cloud_cover,precipitation,precipitation_probability',
+      'hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,precipitation,wind_gusts_10m,is_day',
+      'daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset,daylight_duration,uv_index_max',
+      'minutely_15=precipitation,weather_code', 'forecast_minutely_15=32',
       'timezone=auto', 'forecast_days=7'
     ];
     return 'https://api.open-meteo.com/v1/forecast?' + q.join('&');
@@ -105,30 +119,57 @@
     if (!data || data.error) throw new Error((data && data.reason) || 'Weather service error');
     if (!data.current || !data.hourly || !data.daily) throw new Error('Incomplete forecast');
     var nowIso = data.current.time;
+    var at = function (arr, i) { return arr && arr[i] !== undefined ? arr[i] : null; };
     var hourly = [];
     for (var i = 0; i < data.hourly.time.length && hourly.length < 24; i++) {
       if (data.hourly.time[i] >= nowIso) {
         hourly.push({ time: data.hourly.time[i], temp: data.hourly.temperature_2m[i],
+          feelsLike: at(data.hourly.apparent_temperature, i),
           code: data.hourly.weather_code[i],
           rainChance: data.hourly.precipitation_probability[i],
+          precipMm: at(data.hourly.precipitation, i),
+          gustKph: at(data.hourly.wind_gusts_10m, i),
           isDay: data.hourly.is_day ? data.hourly.is_day[i] : 1 });
       }
     }
     var daily = data.daily.time.map(function (date, i) {
       return { date: date, code: data.daily.weather_code[i],
         max: data.daily.temperature_2m_max[i], min: data.daily.temperature_2m_min[i],
+        feelsMax: at(data.daily.apparent_temperature_max, i),
+        feelsMin: at(data.daily.apparent_temperature_min, i),
         rainChance: data.daily.precipitation_probability_max[i],
+        precipSumMm: at(data.daily.precipitation_sum, i),
+        windMaxKph: at(data.daily.wind_speed_10m_max, i),
+        gustMaxKph: at(data.daily.wind_gusts_10m_max, i),
+        daylightSec: at(data.daily.daylight_duration, i),
         sunrise: data.daily.sunrise[i], sunset: data.daily.sunset[i],
         uvMax: data.daily.uv_index_max ? data.daily.uv_index_max[i] : null };
     });
+    // 15-minute precipitation (model data; interpolated to 15-min steps in
+    // many regions — the UI labels it an estimate, never a street promise).
+    var minutely = [];
+    if (data.minutely_15 && data.minutely_15.time) {
+      for (var j = 0; j < data.minutely_15.time.length; j++) {
+        minutely.push({ time: data.minutely_15.time[j],
+          precipMm: at(data.minutely_15.precipitation, j),
+          code: at(data.minutely_15.weather_code, j) });
+      }
+    }
+    var cur = data.current;
     return { city: place, timezone: data.timezone || place.timezone || '',
       fetchedAt: new Date().toISOString(),
-      current: { time: data.current.time, temp: data.current.temperature_2m,
-        feelsLike: data.current.apparent_temperature,
-        humidity: data.current.relative_humidity_2m, isDay: data.current.is_day,
-        code: data.current.weather_code, windKph: data.current.wind_speed_10m,
-        windDir: data.current.wind_direction_10m, pressure: data.current.surface_pressure },
-      hourly: hourly, daily: daily };
+      current: { time: cur.time, temp: cur.temperature_2m,
+        feelsLike: cur.apparent_temperature,
+        humidity: cur.relative_humidity_2m, isDay: cur.is_day,
+        code: cur.weather_code, windKph: cur.wind_speed_10m,
+        windDir: cur.wind_direction_10m, gustKph: cur.wind_gusts_10m != null ? cur.wind_gusts_10m : null,
+        pressure: cur.surface_pressure,
+        dewPoint: cur.dew_point_2m != null ? cur.dew_point_2m : null,
+        visibilityM: cur.visibility != null ? cur.visibility : null,
+        cloudCover: cur.cloud_cover != null ? cur.cloud_cover : null,
+        precipMm: cur.precipitation != null ? cur.precipitation : null,
+        precipChance: cur.precipitation_probability != null ? cur.precipitation_probability : null },
+      hourly: hourly, daily: daily, minutely: minutely };
   }
   function compass(deg) {
     if (deg === null || deg === undefined || isNaN(deg)) return '—';
@@ -163,7 +204,29 @@
   // ---- Alerts (opt-in notifications; same thresholds as Naija Weather v2) ----
   function buildAirUrl(place) {
     return 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + place.lat +
-      '&longitude=' + place.lon + '&current=pm10,dust&timezone=auto';
+      '&longitude=' + place.lon +
+      '&current=european_aqi,us_aqi,pm2_5,pm10,dust&timezone=auto';
+  }
+  // Modelled air quality (CAMS via Open-Meteo) — an estimate, not a sensor.
+  function parseAir(data) {
+    if (!data || !data.current) return null;
+    var c = data.current, num = function (v) { return typeof v === 'number' ? v : null; };
+    var air = { time: c.time || '', euAqi: num(c.european_aqi), usAqi: num(c.us_aqi),
+      pm25: num(c.pm2_5), pm10: num(c.pm10), dust: num(c.dust) };
+    return (air.euAqi === null && air.usAqi === null && air.pm25 === null) ? null : air;
+  }
+  function aqiLabelEU(v) {
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    if (v <= 20) return 'Good'; if (v <= 40) return 'Fair';
+    if (v <= 60) return 'Moderate'; if (v <= 80) return 'Poor';
+    if (v <= 100) return 'Very poor'; return 'Extremely poor';
+  }
+  function aqiLabelUS(v) {
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    if (v <= 50) return 'Good'; if (v <= 100) return 'Moderate';
+    if (v <= 150) return 'Unhealthy for sensitive groups';
+    if (v <= 200) return 'Unhealthy'; if (v <= 300) return 'Very unhealthy';
+    return 'Hazardous';
   }
   function extremeAlerts(f, air) {
     var c = f.current, today = f.daily[0] || {}, out = [], where = f.city.name;
@@ -285,8 +348,151 @@
     return 'desktop';
   }
 
+  // ---- Second source: MET Norway Locationforecast 2.0 compact ----
+  // Free, no API key, CC BY 4.0. Terms: identifying User-Agent (set natively
+  // in the Android WebView; browsers send their own), coordinates rounded to
+  // at most 4 decimals, cache and do not poll before expiry, credit
+  // "Data from MET Norway". Never use the Yr name/logo.
+  var MET_USER_AGENT = 'OCHAGWUWorldWeather/1.5 (+https://github.com/OCHAGWU-001/ochagwu-world-weather)';
+  function buildMetUrl(place) {
+    var r4 = function (v) { return Math.round(v * 10000) / 10000; };
+    return 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=' +
+      r4(place.lat) + '&lon=' + r4(place.lon);
+  }
+  // Pick the timeseries entry nearest to now (entries are hourly, UTC).
+  function parseMet(data, nowMs) {
+    var props = data && data.properties;
+    var series = props && props.timeseries;
+    if (!series || !series.length) throw new Error('MET Norway: no forecast data');
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var best = null, bestGap = Infinity;
+    series.forEach(function (entry) {
+      var t = Date.parse(entry.time);
+      if (isNaN(t)) return;
+      var gap = Math.abs(t - now);
+      if (gap < bestGap) { bestGap = gap; best = entry; }
+    });
+    var details = best && best.data && best.data.instant && best.data.instant.details;
+    if (!details || typeof details.air_temperature !== 'number') {
+      throw new Error('MET Norway: no temperature in response');
+    }
+    var next1 = best.data.next_1_hours || {};
+    return { source: 'MET Norway', temp: details.air_temperature,
+      humidity: typeof details.relative_humidity === 'number' ? details.relative_humidity : null,
+      windMs: typeof details.wind_speed === 'number' ? details.wind_speed : null,
+      windDir: typeof details.wind_from_direction === 'number' ? details.wind_from_direction : null,
+      pressure: typeof details.air_pressure_at_sea_level === 'number' ? details.air_pressure_at_sea_level : null,
+      symbol: (next1.summary && next1.summary.symbol_code) || '',
+      precipNextHourMm: next1.details && typeof next1.details.precipitation_amount === 'number'
+        ? next1.details.precipitation_amount : null,
+      validTime: best.time,
+      updatedAt: (props.meta && props.meta.updated_at) || '' };
+  }
+  // Compare the two sources honestly: both temps, signed difference
+  // (second minus first) and the average. Missing side -> nulls, no faking.
+  function compareSources(firstTempC, secondTempC) {
+    var ok = function (v) { return typeof v === 'number' && !isNaN(v); };
+    if (!ok(firstTempC) || !ok(secondTempC)) {
+      return { first: ok(firstTempC) ? firstTempC : null,
+        second: ok(secondTempC) ? secondTempC : null, diff: null, average: null };
+    }
+    return { first: firstTempC, second: secondTempC,
+      diff: secondTempC - firstTempC, average: (firstTempC + secondTempC) / 2 };
+  }
+
+  // ---- Moon phase (calculated, labelled as such in the UI) ----
+  function moonPhase(date) {
+    var synodic = 29.530588853;
+    var knownNew = Date.UTC(2000, 0, 6, 18, 14); // new moon 6 Jan 2000
+    var days = ((date || new Date()).getTime() - knownNew) / 86400000;
+    var age = ((days % synodic) + synodic) % synodic;
+    var illum = (1 - Math.cos(2 * Math.PI * age / synodic)) / 2;
+    var names = [[1.84566, 'New moon', '🌑'], [5.53699, 'Waxing crescent', '🌒'],
+      [9.22831, 'First quarter', '🌓'], [12.91963, 'Waxing gibbous', '🌔'],
+      [16.61096, 'Full moon', '🌕'], [20.30228, 'Waning gibbous', '🌖'],
+      [23.99361, 'Last quarter', '🌗'], [27.68493, 'Waning crescent', '🌘'],
+      [29.53059, 'New moon', '🌑']];
+    var pick = names[names.length - 1];
+    for (var i = 0; i < names.length; i++) { if (age < names[i][0]) { pick = names[i]; break; } }
+    return { ageDays: age, illumination: illum, name: pick[1], icon: pick[2] };
+  }
+
+  // ---- Next-4-hours rain outlook from 15-minute precipitation ----
+  function rainOutlook(minutely, nowIso) {
+    var entries = (minutely || []).filter(function (m) { return !nowIso || m.time >= nowIso; })
+      .slice(0, 16);
+    if (!entries.length) return null;
+    var total = 0, firstWet = -1, peak = 0;
+    entries.forEach(function (m, i) {
+      var v = typeof m.precipMm === 'number' ? m.precipMm : 0;
+      total += v; if (v > peak) peak = v;
+      if (firstWet === -1 && v >= 0.1) firstWet = i;
+    });
+    var text;
+    if (firstWet === -1) text = 'No rain expected in the next 4 hours.';
+    else if (firstWet === 0) text = 'Rain likely now / within 15 minutes.';
+    else text = 'Rain possible from about ' + entries[firstWet].time.slice(11, 16) + '.';
+    return { entries: entries, totalMm: total, peakMm: peak,
+      firstWetIndex: firstWet, text: text };
+  }
+
+  // ---- Hourly temperature graph geometry (original SVG sparkline) ----
+  function hourlyGraphPoints(hourly, width, height, pad) {
+    var temps = (hourly || []).map(function (h) { return h.temp; })
+      .filter(function (v) { return typeof v === 'number' && !isNaN(v); });
+    if (temps.length < 2) return null;
+    var min = Math.min.apply(null, temps), max = Math.max.apply(null, temps);
+    var span = Math.max(max - min, 1);
+    var stepX = (width - pad * 2) / (temps.length - 1);
+    var pts = temps.map(function (v, i) {
+      var x = pad + i * stepX;
+      var y = pad + (1 - (v - min) / span) * (height - pad * 2);
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, temp: v };
+    });
+    return { points: pts, min: min, max: max,
+      polyline: pts.map(function (p) { return p.x + ',' + p.y; }).join(' ') };
+  }
+
+  function visibilityLabel(m) {
+    if (m === null || m === undefined || isNaN(m)) return '—';
+    if (m >= 20000) return 'Excellent'; if (m >= 10000) return 'Good';
+    if (m >= 4000) return 'Moderate'; if (m >= 1000) return 'Poor';
+    return 'Very poor';
+  }
+  function dewPointLabel(dewC) {
+    if (dewC === null || dewC === undefined || isNaN(dewC)) return '';
+    if (dewC < 10) return 'dry air'; if (dewC < 16) return 'comfortable';
+    if (dewC < 20) return 'slightly humid'; if (dewC < 24) return 'humid';
+    return 'very humid / muggy';
+  }
+
+  // ---- Favourite places (saved on device) ----
+  function favouriteKey(p) {
+    return (p.name || '') + '|' + Number(p.lat).toFixed(3) + ',' + Number(p.lon).toFixed(3);
+  }
+  function isFavourite(list, place) {
+    if (!place) return false;
+    var k = favouriteKey(place);
+    return (list || []).some(function (p) { return favouriteKey(p) === k; });
+  }
+  function toggleFavourite(list, place, max) {
+    var out = (list || []).slice();
+    if (isFavourite(out, place)) {
+      return out.filter(function (p) { return favouriteKey(p) !== favouriteKey(place); });
+    }
+    out.unshift(place);
+    return out.slice(0, max || 12);
+  }
+
   var api = { describe: describe, isRainy: isRainy, isSnowy: isSnowy, toUnit: toUnit,
-    fmtTemp: fmtTemp, buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
+    fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff,
+    buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
+    buildMetUrl: buildMetUrl, parseMet: parseMet, compareSources: compareSources,
+    MET_USER_AGENT: MET_USER_AGENT, parseAir: parseAir,
+    aqiLabelEU: aqiLabelEU, aqiLabelUS: aqiLabelUS, moonPhase: moonPhase,
+    rainOutlook: rainOutlook, hourlyGraphPoints: hourlyGraphPoints,
+    visibilityLabel: visibilityLabel, dewPointLabel: dewPointLabel,
+    favouriteKey: favouriteKey, isFavourite: isFavourite, toggleFavourite: toggleFavourite,
     uvLabel: uvLabel, advice: advice, placesData: placesData, countries: countries,
     citiesOf: citiesOf, allCities: allCities, searchBundled: searchBundled,
     placeLabel: placeLabel, buildGeocodeUrl: buildGeocodeUrl, parseGeocode: parseGeocode,

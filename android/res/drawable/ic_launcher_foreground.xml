@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Sun -->
+    <path android:fillColor="#FFD94D"
+        android:pathData="M70,22 a15,15 0 1,0 0.1,0 Z"/>
+    <!-- Cloud -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M34,78 a13,13 0 0,1 2,-25.8 a17,17 0 0,1 32,-4.6 a12,12 0 0,1 8,29.4 Z"/>
+    <!-- Rain drops -->
+    <path android:fillColor="#1479C9"
+        android:pathData="M40,84 l-3,8 a2.4,2.4 0 1,0 4.6,1.6 Z"/>
+    <path android:fillColor="#1479C9"
+        android:pathData="M56,84 l-3,8 a2.4,2.4 0 1,0 4.6,1.6 Z"/>
+    <path android:fillColor="#1479C9"
+        android:pathData="M72,84 l-3,8 a2.4,2.4 0 1,0 4.6,1.6 Z"/>
+</vector>
