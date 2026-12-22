@@ -1,6 +1,6 @@
 # Privacy Policy — OCHAGWU World Weather
 
-_Last updated: 20 December 2026. Draft for Play Store submission — this file
+_Last updated: 22 December 2026. Draft for Play Store submission — this file
 must be hosted at a public URL and linked in Play Console before publishing._
 
 Built by **Isaac Ochagwu Ijachi**.
@@ -13,9 +13,15 @@ pick from a bundled country/city list, with optional opt-in notifications.
 ## Data collected
 
 - **No account, no sign-up, no ads, no analytics, no tracking.**
-- **No device location permission.** The app never asks for or reads your
-  GPS location. You choose a place manually; only that place's coordinates
-  (rounded) are sent to the weather services below to fetch its forecast.
+- **Location is opt-in only.** On first opening you may allow location
+  access so the app automatically shows weather for your nearest place,
+  or choose "Choose my location myself" and pick a place manually.
+  If you allow it, your device coordinates are used to find the nearest
+  place; that place's coordinates are then sent to the weather services
+  below to fetch its forecast. On Windows, allowing location may use
+  approximate device/internet location. Location is never used for
+  advertising or tracking, and you can deny or revoke it any time —
+  manual selection still works fully.
 - **On your device only:** your selected place, favourite places, unit
   (°C/°F), notification settings and cached forecasts are stored locally on
   your device. They are not sent to the developer. Uninstalling the app
@@ -39,6 +45,8 @@ contacts, or device identifiers are sent.
 ## Permissions (Android)
 
 - **Internet / network state** — fetch forecasts.
+- **Coarse / fine location** — only if you tap "Allow location access" /
+  "Use my location", to show weather for your nearest place.
 - **Notifications** — only if you tap "Enable notifications" and allow it;
   sunrise, good-night and severe-weather alerts for your selected place.
 - **Run at startup** — reschedule those opt-in alerts after a reboot.
