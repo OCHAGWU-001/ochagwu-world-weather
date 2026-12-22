@@ -6,6 +6,16 @@ Plain-language preparation advice before you head out, wherever you are.
 
 ![OCHAGWU World Weather UI preview](screenshot.png)
 
+## What's new in v1.7 🎄
+
+- **Christmas seasonal theme** — from **1 to 27 December** the app wears
+  festive green/red/gold colours with gently falling snow and a greeting
+  banner (countdown to Christmas, "Merry Christmas!" on the 25th, Boxing
+  Day on the 26th). It switches itself **off automatically on 28 December**
+  (3 days after Christmas) and returns every December — no update needed.
+  Decoration only: forecasts, alerts and settings are unchanged, and snow
+  respects your reduced-motion setting. Same theme on Android and Windows.
+
 ## Features
 
 - **Search any place on Earth** — Open-Meteo Geocoding (free, no key) finds
@@ -85,14 +95,15 @@ Open `index.html` in a browser (no build step), or install the Android APK.
 
 WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 (needs JDK 17 + Android SDK build-tools 34). Package
-`com.isaac.ochagwuworldweather`, version 1.5 (versionCode 6, minSdk 24, targetSdk 36). A ready APK is in
-`builds/ochagwu-world-weather-v1.5.apk`.
+`com.isaac.ochagwuworldweather`, version 1.7 (versionCode 8, minSdk 24, targetSdk 36). A ready APK is in
+`builds/ochagwu-world-weather-v1.7.apk`.
 
 ## Tests
 
 ```bash
-node tests/test_core.js   # 34 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout,
-# MET Norway second source, comparison/averaging/failure, air quality, moon, rain outlook, graph, favourites
+node tests/test_core.js   # 35 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout,
+# MET Norway second source, comparison/averaging/failure, air quality, moon, rain outlook, graph, favourites,
+# Christmas theme date gate (Dec 1-27 on, auto-off Dec 28)
 ```
 
 ## Roadmap
@@ -147,8 +158,8 @@ Source: `windows/neutralino.config.json`, `desktop.js`.
 Prepared to Play standard; **not yet published** — publishing, the developer
 account and any payment need Isaac's own approval/steps (below).
 
-- **Package / version:** `com.isaac.ochagwuworldweather`, versionName 1.5,
-  versionCode 6, minSdk 24, **targetSdk 36** (Android 16 — Play requirement
+- **Package / version:** `com.isaac.ochagwuworldweather`, versionName 1.7,
+  versionCode 8, minSdk 24, **targetSdk 36** (Android 16 — Play requirement
   for new apps since 31 Aug 2026). Code compiles against the android-34 jar
   locally (no API 35/36-only APIs); install the android-36 platform and
   verify on an Android 16 device (edge-to-edge safe areas are in the CSS)

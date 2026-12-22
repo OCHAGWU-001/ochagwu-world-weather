@@ -1,0 +1,12 @@
+What's new in OCHAGWU World Weather v1.7
+
+Merry Christmas in advance! This update adds a Christmas seasonal theme:
+from 1 to 27 December the app wears festive green, red and gold colours
+with gently falling snow and a greeting banner counting down to
+Christmas Day. On 25 December it wishes you Merry Christmas, and on
+26 December Happy Boxing Day. The theme switches itself off
+automatically on 28 December and returns every December - no further
+update needed. Your forecasts, alerts, favourites and settings are
+exactly as before, on Android and Windows alike.
+
+Season's greetings from Isaac Ochagwu Ijachi!

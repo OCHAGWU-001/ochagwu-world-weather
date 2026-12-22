@@ -177,3 +177,23 @@ padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
 :focus-visible{outline:3px solid var(--green);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.cloud{animation:none}
 .pill:hover,.chip:hover,.lga:hover{transform:none}}
+
+/* ---- Christmas seasonal theme (body.christmas, Dec 1-27 only; date gate in
+   weather-core.js christmasTheme, auto-off Dec 28). Decoration only. ---- */
+body.christmas{background:linear-gradient(180deg,#0b3d2e 0%,#14532d 42%,#7f1d1d 135%);
+color:#fff8e7;--muted:#fde68a;--green:#b91c1c;--amber:#fbbf24}
+body.christmas.night{background:linear-gradient(180deg,#052e22 0%,#0b3d2e 55%,#450a0a 135%)}
+body.christmas .card{color:var(--ink);border-color:rgba(251,191,36,.5)}
+body.christmas.night .card{color:#eaf4ff}
+body.christmas .pill,body.christmas #search{color:var(--ink)}
+body.christmas.night .pill{color:#eaf4ff}
+body.christmas h1::after{content:" 🎄"}
+.christmas-banner{margin:16px 0 4px;padding:14px 18px;text-align:center;
+font-weight:800;font-size:clamp(16px,2.6vw,20px);color:#fff8e7;border-radius:16px;
+background:linear-gradient(90deg,#b91c1c,#dc2626 45%,#14532d);
+border:2px solid #fbbf24;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.christmas-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.christmas-snow span{position:absolute;top:-4vh;color:#fff;line-height:1;
+text-shadow:0 0 6px rgba(255,255,255,.8);animation:christmas-fall linear infinite}
+@keyframes christmas-fall{to{transform:translateY(112vh) translateX(4vw) rotate(300deg)}}
+@media(prefers-reduced-motion:reduce){.christmas-snow{display:none}}
