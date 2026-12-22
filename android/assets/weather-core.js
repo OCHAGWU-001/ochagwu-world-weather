@@ -298,6 +298,15 @@
         tips.slice(0, 3).join(' ') + ' Sleep well! 🌙'
     };
   }
+  function nearestPlace(lat, lon) {
+    var best = null, bestKm = Infinity;
+    allCities().forEach(function (p) {
+      if (typeof p.lat !== 'number' || typeof p.lon !== 'number') return;
+      var d = haversineKm(lat, lon, p.lat, p.lon);
+      if (d < bestKm) { bestKm = d; best = p; }
+    });
+    return best ? { place: best, distanceKm: bestKm } : null;
+  }
   function haversineKm(lat1, lon1, lat2, lon2) {
     var R = 6371, p = Math.PI / 180;
     var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
@@ -484,6 +493,38 @@
     return out.slice(0, max || 12);
   }
 
+  // ---- Christmas seasonal theme (Dec 1-27, auto-off Dec 28) ----
+  // Pure + date-injected for tests. Uses the device's local calendar date:
+  // active 1 Dec through 27 Dec inclusive (Christmas Day + 2 days), off from
+  // 28 Dec (3 days after Christmas) and at every other time of year, every
+  // year. Decoration only -- never touches forecast data, alerts or settings.
+  function christmasTheme(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    if (isNaN(d.getTime())) return { active: false, phase: 'off', daysToChristmas: null, message: '' };
+    var day = d.getDate();
+    if (d.getMonth() !== 11 || day > 27) {
+      return { active: false, phase: 'off', daysToChristmas: null, message: '' };
+    }
+    var days = 25 - day, phase, message;
+    if (day < 24) {
+      phase = 'countdown';
+      message = '🎄 ' + days + ' days to Christmas — season\'s greetings from Isaac Ochagwu Ijachi!';
+    } else if (day === 24) {
+      phase = 'christmas-eve';
+      message = '🎄 Christmas Eve — 1 day to Christmas! Season\'s greetings!';
+    } else if (day === 25) {
+      phase = 'christmas-day';
+      message = '🎄 Merry Christmas! Wishing you joy, peace and good weather today.';
+    } else if (day === 26) {
+      phase = 'boxing-day';
+      message = '🎁 Happy Boxing Day! Season\'s greetings to you and your family.';
+    } else {
+      phase = 'season';
+      message = '🎄 Season\'s greetings! Enjoy the festive season.';
+    }
+    return { active: true, phase: phase, daysToChristmas: days, message: message };
+  }
+
   var api = { describe: describe, isRainy: isRainy, isSnowy: isSnowy, toUnit: toUnit,
     fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff,
     buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
@@ -497,8 +538,8 @@
     citiesOf: citiesOf, allCities: allCities, searchBundled: searchBundled,
     placeLabel: placeLabel, buildGeocodeUrl: buildGeocodeUrl, parseGeocode: parseGeocode,
     flagEmoji: flagEmoji, buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts,
-    morningSummary: morningSummary, nightSummary: nightSummary, haversineKm: haversineKm, quakeAlert: quakeAlert,
-    gdacsAlert: gdacsAlert, widgetSummary: widgetSummary, layoutMode: layoutMode };
+    morningSummary: morningSummary, nightSummary: nightSummary, haversineKm: haversineKm, nearestPlace: nearestPlace, quakeAlert: quakeAlert,
+    gdacsAlert: gdacsAlert, widgetSummary: widgetSummary, layoutMode: layoutMode, christmasTheme: christmasTheme };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

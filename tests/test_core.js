@@ -379,4 +379,25 @@ t('hourly graph points scale within box; favourites toggle', () => {
   assert.strictEqual(W.visibilityLabel(500), 'Very poor');
   assert.strictEqual(W.dewPointLabel(25), 'very humid / muggy');
 });
+t('christmas theme: Dec 1-27 on, auto-off Dec 28, off rest of year', () => {
+  const at = (m, d) => W.christmasTheme(new Date(2026, m, d, 12));
+  assert.strictEqual(at(10, 30).active, false); // Nov 30
+  assert.strictEqual(at(11, 1).active, true);
+  assert.strictEqual(at(11, 1).daysToChristmas, 24);
+  assert.strictEqual(at(11, 22).daysToChristmas, 3);
+  assert.strictEqual(at(11, 24).phase, 'christmas-eve');
+  assert.strictEqual(at(11, 25).phase, 'christmas-day');
+  assert.ok(/Merry Christmas/.test(at(11, 25).message));
+  assert.strictEqual(at(11, 26).phase, 'boxing-day');
+  assert.strictEqual(at(11, 27).active, true);
+  assert.strictEqual(at(11, 28).active, false); // auto-off, 3 days after Christmas
+  assert.strictEqual(at(11, 31).active, false);
+  assert.strictEqual(at(0, 1).active, false); // Jan 1
+  assert.strictEqual(at(6, 25).active, false); // Jul 25
+  assert.strictEqual(W.christmasTheme(new Date('nonsense')).active, false);
+  // Same window every year, incl. leap years and day boundaries
+  assert.strictEqual(W.christmasTheme(new Date(2028, 11, 1, 0, 1)).active, true);
+  assert.strictEqual(W.christmasTheme(new Date(2028, 11, 27, 23, 59)).active, true);
+  assert.strictEqual(W.christmasTheme(new Date(2028, 11, 28, 0, 1)).active, false);
+});
 console.log(`\n${n} tests passed`);

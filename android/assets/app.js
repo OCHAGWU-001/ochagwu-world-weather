@@ -7,6 +7,7 @@
   var unit = localStorage.getItem('ow-unit') || 'C';
   var place = null;
   try { place = JSON.parse(localStorage.getItem('ow-place') || 'null'); } catch (e) { place = null; }
+  var hadSavedPlace = !!(place && place.name);
   if (!place || !place.name || typeof place.lat !== 'number') {
     place = W.citiesOf('Nigeria').filter(function (c) { return c.name === 'Lagos'; })[0] || W.allCities()[0];
   }
@@ -96,7 +97,7 @@
   function selectPlace(p) {
     place = p; if (p.country) openCountry = p.country;
     localStorage.setItem('ow-place', JSON.stringify(p));
-    renderPicker(); renderFavourites(); syncNative(); load();
+    renderPicker(); renderFavourites(); syncNative(); load(); if (typeof renderPremium === 'function') { renderPremium(); loadPremiumData(); }
   }
 
   function renderFavourites() {
@@ -543,8 +544,240 @@
     renderFavourites();
   });
 
+
+  // ---- Location: first-open prompt + "Use my location" (GPS / device location) ----
+  function locationStatus(msg) { var el = $('status'); if (el) el.textContent = msg; }
+  function useMyLocation(done) {
+    if (!navigator.geolocation) { locationStatus('Location is not available on this device — please choose your location below.'); if (done) done(false); return; }
+    locationStatus('📍 Finding your location… allow location access if asked.');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var near = W.nearestPlace(pos.coords.latitude, pos.coords.longitude);
+      try { localStorage.setItem('ow-location-asked', 'granted'); } catch (e) {}
+      if (near && near.place) {
+        selectPlace(near.place);
+        locationStatus('📍 Showing weather for your nearest location: ' + near.place.name + (near.place.state ? ', ' + near.place.state : (near.place.country ? ', ' + near.place.country : '')) + ' (' + Math.round(near.distanceKm) + ' km away).');
+        if (done) done(true);
+      } else { locationStatus('Could not match your location — please choose below.'); if (done) done(false); }
+    }, function () {
+      try { localStorage.setItem('ow-location-asked', 'denied'); } catch (e) {}
+      locationStatus('Location access was not allowed — please select your location below. Search any city or town, or tap your country.');
+      var search = $('search'); if (search) { search.scrollIntoView({behavior:'smooth', block:'center'}); search.focus(); }
+      if (done) done(false);
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+  }
+
+
+  // ---- Premium: features worth paying for (7-day free trial, then Store) ----
+  function isPremium() {
+    try {
+      if (localStorage.getItem('ow-premium') === 'yes') return true;
+      var trial = +localStorage.getItem('ow-premium-trial') || 0;
+      return trial && (Date.now() - trial) < 7 * 24 * 3600 * 1000;
+    } catch (e) { return false; }
+  }
+  function premiumCard(title, body) {
+    return '<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:16px;margin:10px 0"><h4 style="margin:0 0 8px">' + title + '</h4>' + body + '</div>';
+  }
+  function renderPremium() {
+    if ($('premiumBox')) $('premiumBox').remove();
+    var box = document.createElement('section');
+    box.id = 'premiumBox'; box.className = 'card';
+    box.style.cssText = 'margin:16px 0;padding:20px;border-radius:22px;background:linear-gradient(160deg,#1e1b4b,#312e81 55%,#7c2d12);color:#fff';
+    var premium = isPremium();
+    var head = '<h3 style="margin:0">👑 OCHAGWU Premium</h3><p style="line-height:1.55">' +
+      (premium ? 'Premium is active — enjoy every feature below. Thank you for supporting Isaac Ochagwu Ijachi 💛'
+               : 'Go beyond basic weather: plan trips 16 days ahead, compare your favourite places live, get a personal best-day planner, premium themes and a shareable weather report.') + '</p>';
+    if (!premium) {
+      box.innerHTML = head +
+        premiumCard('🔒 16-day extended outlook', 'See more than double the free forecast — plan travel, events and farming weeks ahead.') +
+        premiumCard('🔒 Compare favourite places live', 'Your saved places side by side: temperature, rain chance and conditions at a glance.') +
+        premiumCard('🔒 Best-day planner', 'We score the next 16 days and tell you the best day for your outing, trip or event.') +
+        premiumCard('🔒 Premium themes + weather report', 'Sunset, Ocean and Midnight themes, plus a beautiful shareable report for family and friends.') +
+        '<button id="trialBtn" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Start 7-day FREE Premium trial</button>' +
+        '<p style="font-size:13px;opacity:.85">After trial: $1.99/month or $9.99/year via Microsoft Store. Cancel anytime.</p>';
+      var hero = $('hero'); hero.parentNode.insertBefore(box, hero.nextSibling);
+      $('trialBtn').addEventListener('click', function () {
+        try { localStorage.setItem('ow-premium-trial', String(Date.now())); } catch (e) {}
+        renderPremium(); loadPremiumData();
+      });
+      return;
+    }
+    box.innerHTML = head +
+      '<div id="prem16">' + premiumCard('📅 16-day extended outlook', 'Loading…') + '</div>' +
+      '<div id="premCompare">' + premiumCard('🌍 Compare favourite places live', 'Loading…') + '</div>' +
+      '<div id="premBest">' + premiumCard('🏆 Best-day planner', 'Loading…') + '</div>' +
+      premiumCard('🎨 Premium themes',
+        '<button data-theme="sunset" class="premTheme" style="padding:10px 14px;margin:4px;border:0;border-radius:999px;font-weight:800;cursor:pointer">🌅 Sunset</button>' +
+        '<button data-theme="ocean" class="premTheme" style="padding:10px 14px;margin:4px;border:0;border-radius:999px;font-weight:800;cursor:pointer">🌊 Ocean</button>' +
+        '<button data-theme="midnight" class="premTheme" style="padding:10px 14px;margin:4px;border:0;border-radius:999px;font-weight:800;cursor:pointer">🌙 Midnight</button>' +
+        '<button data-theme="" class="premTheme" style="padding:10px 14px;margin:4px;border:0;border-radius:999px;font-weight:800;cursor:pointer">↩ Default</button>') +
+      '<button id="shareReport" style="width:100%;padding:14px;border:0;border-radius:14px;background:#f5a623;font-weight:900;cursor:pointer">📤 Share my weather report</button>';
+    var hero2 = $('hero'); hero2.parentNode.insertBefore(box, hero2.nextSibling);
+    Array.prototype.forEach.call(box.querySelectorAll('.premTheme'), function (b) {
+      b.addEventListener('click', function () {
+        var t = b.getAttribute('data-theme');
+        document.body.style.background = t === 'sunset' ? 'linear-gradient(180deg,#431407,#9a3412,#f59e0b)'
+          : t === 'ocean' ? 'linear-gradient(180deg,#082f49,#0369a1,#38bdf8)'
+          : t === 'midnight' ? 'linear-gradient(180deg,#020617,#1e293b,#334155)' : '';
+        try { localStorage.setItem('ow-theme', t); } catch (e) {}
+      });
+    });
+    $('shareReport').addEventListener('click', function () {
+      var text = '👑 OCHAGWU World Weather report\n' + (forecast ? W.placeLabel(forecast.city) + ': ' +
+        W.fmtTemp(forecast.current.temp, unit) + ', ' + W.describe(forecast.current.code, forecast.current.isDay).label +
+        '\nToday H ' + W.fmtTemp(forecast.daily[0].max, unit) + ' · L ' + W.fmtTemp(forecast.daily[0].min, unit) +
+        ' · Rain ' + (forecast.daily[0].rainChance == null ? '—' : forecast.daily[0].rainChance + '%') : place.name) +
+        '\nAlways check your weather before you step out! — Isaac Ochagwu Ijachi';
+      if (navigator.share) navigator.share({ title: 'OCHAGWU World Weather', text: text }).catch(function () {});
+      else if (navigator.clipboard) { navigator.clipboard.writeText(text); locationStatus('📋 Weather report copied — paste it anywhere to share.'); }
+    });
+  }
+  function loadPremiumData() {
+    if (!isPremium() || !$('prem16')) return;
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + place.lat + '&longitude=' + place.lon +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max&timezone=auto&forecast_days=16';
+    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+      if (!$('prem16') || !d.daily) return;
+      var rows = d.daily.time.map(function (date, i) {
+        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.12)"><span>' +
+          dateLabel(date) + '</span><span>' + W.describe(d.daily.weather_code[i], 1).icon + ' ' +
+          W.fmtTemp(d.daily.temperature_2m_min[i], unit) + ' – ' + W.fmtTemp(d.daily.temperature_2m_max[i], unit) +
+          ' · 💧' + (d.daily.precipitation_probability_max[i] == null ? '—' : d.daily.precipitation_probability_max[i] + '%') + '</span></div>';
+      }).join('');
+      $('prem16').innerHTML = premiumCard('📅 16-day extended outlook — ' + esc(place.name), rows);
+      var best = 0, bestScore = -1e9;
+      d.daily.time.forEach(function (date, i) {
+        var score = 100 - (d.daily.precipitation_probability_max[i] || 0) - Math.abs(27 - d.daily.temperature_2m_max[i]) * 2 - Math.max(0, (d.daily.wind_gusts_10m_max[i] || 0) - 35);
+        if (score > bestScore) { bestScore = score; best = i; }
+      });
+      $('premBest').innerHTML = premiumCard('🏆 Best-day planner',
+        '<p style="line-height:1.55">Best day in the next 16 for an outing in <b>' + esc(place.name) + '</b>: <b>' +
+        dayName(d.daily.time[best], best) + ' ' + dateLabel(d.daily.time[best]) + '</b> — ' +
+        W.describe(d.daily.weather_code[best], 1).label + ', up to ' + W.fmtTemp(d.daily.temperature_2m_max[best], unit) +
+        ', rain chance ' + (d.daily.precipitation_probability_max[best] == null ? '—' : d.daily.precipitation_probability_max[best] + '%') +
+        '. Plan it, dress right, enjoy! 🎉</p>');
+    }).catch(function () { if ($('prem16')) $('prem16').innerHTML = premiumCard('📅 16-day extended outlook', 'Could not load — check connection and refresh.'); });
+    var favs = favourites.slice(0, 5);
+    if (!favs.length) { $('premCompare').innerHTML = premiumCard('🌍 Compare favourite places live', 'Save favourite places with ☆ and they will appear here side by side.'); return; }
+    Promise.all(favs.map(function (f) {
+      return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + f.lat + '&longitude=' + f.lon +
+        '&current=temperature_2m,weather_code&daily=precipitation_probability_max&timezone=auto&forecast_days=1')
+        .then(function (r) { return r.json(); }).then(function (d) { return { f: f, d: d }; }).catch(function () { return { f: f, d: null }; });
+    })).then(function (res) {
+      if (!$('premCompare')) return;
+      $('premCompare').innerHTML = premiumCard('🌍 Compare favourite places live', res.map(function (x) {
+        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.12)"><span>' +
+          esc(x.f.name) + '</span><span>' + (x.d && x.d.current ? W.describe(x.d.current.weather_code, 1).icon + ' ' +
+          W.fmtTemp(x.d.current.temperature_2m, unit) + ' · 💧' + (x.d.daily.precipitation_probability_max[0] == null ? '—' : x.d.daily.precipitation_probability_max[0] + '%') : 'unavailable') + '</span></div>';
+      }).join(''));
+    });
+  }
+  function showWelcomeBanner() {
+    if ($('welcomeBanner')) return;
+    var h = new Date().getHours();
+    var greet = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+    var lines = [
+      'Always check your weather before you step out — a prepared day is a beautiful day.',
+      'Rain or sunshine, we have got you covered. Enjoy your day!',
+      'Plan smart, dress right, and let the sky never surprise you.',
+      'Thank you for starting your day with us. Stay safe and stay shining!'
+    ];
+    var line = lines[new Date().getDate() % lines.length];
+    var card = document.createElement('div');
+    card.id = 'welcomeBanner';
+    card.style.cssText = 'margin:14px 0;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#f5a623,#ff7a59);color:#111827;box-shadow:0 12px 30px rgba(245,166,35,.35)';
+    card.innerHTML = '<div style="font-size:20px;font-weight:900">👋 ' + greet + ', welcome to OCHAGWU World Weather!</div>' +
+      '<div style="margin-top:6px;line-height:1.55">We are glad you are here. This is your trusted weather companion, anywhere on Earth. ' + line + '</div>' +
+      '<div style="margin-top:8px;font-size:13px;font-weight:700">With love, Isaac Ochagwu Ijachi 💛</div>';
+    var search = $('search');
+    if (search && search.parentNode) search.parentNode.insertBefore(card, search);
+    else document.body.insertBefore(card, document.body.firstChild);
+  }
+  function showLocationPrompt() {
+    var asked = null; try { asked = localStorage.getItem('ow-location-asked'); } catch (e) {}
+    // "Use my location" button beside search, always available.
+    var search = $('search');
+    if (search && !$('locBtn')) {
+      var btn = document.createElement('button');
+      btn.id = 'locBtn'; btn.type = 'button'; btn.textContent = '📍 Use my location';
+      btn.style.cssText = 'margin:10px 0;padding:12px 18px;border:0;border-radius:999px;background:#f5a623;color:#111827;font-weight:800;cursor:pointer;font-size:15px';
+      btn.addEventListener('click', function () { useMyLocation(); });
+      search.parentNode.insertBefore(btn, search.nextSibling);
+    }
+    if (hadSavedPlace || asked) return; // only prompt on first opening
+    var overlay = document.createElement('div');
+    overlay.id = 'locPrompt';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(5,10,25,.72);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
+    overlay.innerHTML = '<div style="background:#fff;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
+      '<div style="font-size:44px">📍</div><h2 style="margin:10px 0">Welcome to OCHAGWU World Weather!</h2>' +
+      '<p style="line-height:1.55">We are so glad you are here — enjoy your day, and always check your weather before you step out! Allow location access and we will automatically show the weather where you are, no need to search. Your location is only used to find your nearest forecast place.</p>' +
+      '<button id="locAllow" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Allow location access</button>' +
+      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #d1d5db;border-radius:14px;background:#fff;font-weight:700;cursor:pointer">Choose my location myself</button>' +
+      '<p style="color:#6b7280;font-size:13px">Developed by Isaac Ochagwu Ijachi</p></div>';
+    document.body.appendChild(overlay);
+    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(); });
+    $('locManual').addEventListener('click', function () {
+      try { localStorage.setItem('ow-location-asked', 'manual'); } catch (e) {}
+      overlay.remove();
+      locationStatus('Please select your location below. Search any city or town, or tap your country.');
+      var s2 = $('search'); if (s2) { s2.scrollIntoView({behavior:'smooth', block:'center'}); s2.focus(); }
+    });
+  }
+
+  // ---- Christmas seasonal theme: Dec 1-27 only, auto-off Dec 28 ----
+  // Decoration only (banner + falling snow + festive colours via
+  // body.christmas); forecast data, alerts and settings are untouched.
+  // Re-checked hourly so an app left open switches itself off on 28 Dec.
+  function applyChristmasTheme() {
+    var theme = W.christmasTheme(new Date());
+    var banner = $('christmasBanner');
+    var snow = $('christmasSnow');
+    if (!theme.active) {
+      document.body.classList.remove('christmas');
+      if (banner) banner.remove();
+      if (snow) snow.remove();
+      return;
+    }
+    document.body.classList.add('christmas');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'christmasBanner';
+      banner.className = 'christmas-banner';
+      banner.setAttribute('role', 'status');
+      var header = document.querySelector('header');
+      if (header && header.parentNode) header.parentNode.insertBefore(banner, header.nextSibling);
+      else document.body.appendChild(banner);
+    }
+    banner.textContent = theme.message;
+    var reduced = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!snow && !reduced) {
+      snow = document.createElement('div');
+      snow.id = 'christmasSnow';
+      snow.className = 'christmas-snow';
+      snow.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < 60; i++) {
+        var flake = document.createElement('span');
+        flake.textContent = '❄';
+        flake.style.left = (Math.random() * 100) + '%';
+        flake.style.fontSize = (10 + Math.random() * 14) + 'px';
+        flake.style.animationDuration = (7 + Math.random() * 9) + 's';
+        flake.style.animationDelay = (-Math.random() * 12) + 's';
+        flake.style.opacity = String(0.45 + Math.random() * 0.55);
+        snow.appendChild(flake);
+      }
+      document.body.appendChild(snow);
+    }
+  }
+  applyChristmasTheme();
+  setInterval(applyChristmasTheme, 60 * 60 * 1000);
+
   renderPicker();
   renderFavourites();
+  showWelcomeBanner();
+  renderPremium();
+  loadPremiumData();
+  showLocationPrompt();
   saveSettings();
   load();
 
