@@ -211,8 +211,7 @@
     renderAlerts(f);
     renderCompare(f);
     var moon = W.moonPhase(new Date());
-    var daylight = today.daylightSec ? Math.floor(today.daylightSec / 3600) + 'h ' +
-      Math.round((today.daylightSec % 3600) / 60) + 'm' : null;
+    var daylight = W.fmtDaylight(today.daylightSec);
     var details = [
       ['🤔 Feels like', W.fmtTemp(c.feelsLike, unit)],
       ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%'],

@@ -101,9 +101,10 @@ WebView wrapper (same app) in `android/`; build with `android/build-apk.sh`
 ## Tests
 
 ```bash
-node tests/test_core.js   # 35 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout,
+node tests/test_core.js   # 41 tests: dataset, geocoding, parsing, alerts, night, landmarks, widget, layout,
 # MET Norway second source, comparison/averaging/failure, air quality, moon, rain outlook, graph, favourites,
-# Christmas theme date gate (Dec 1-27 on, auto-off Dec 28)
+# Christmas theme date gate (Dec 1-27 on, auto-off Dec 28), plus edge-case boundaries for advice thresholds,
+# compass sectors, moon phase, daylight length (polar day/night) and the seasonal gate's exact instants
 ```
 
 ## Roadmap

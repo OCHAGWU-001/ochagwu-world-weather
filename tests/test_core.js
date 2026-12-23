@@ -401,3 +401,108 @@ t('christmas theme: Dec 1-27 on, auto-off Dec 28, off rest of year', () => {
   assert.strictEqual(W.christmasTheme(new Date(2028, 11, 28, 0, 1)).active, false);
 });
 console.log(`\n${n} tests passed`);
+
+// ---- Edge-case boundaries (23 Dec 2026): advice/compass/moon/daylight/season ----
+const adv = (cur, today) => W.advice({
+  current: Object.assign({ code: 0, temp: 24, windKph: 5 }, cur),
+  daily: [Object.assign({ rainChance: 0, uvMax: 0 }, today)] }).join(' ');
+t('advice thresholds: rain chance, heat/cold, UV, wind exact boundaries', () => {
+  assert.ok(/Fine weather/.test(adv({}, { rainChance: 29 })));
+  assert.ok(/Some rain possible today \(30%\)/.test(adv({}, { rainChance: 30 })));
+  assert.ok(/Some rain possible/.test(adv({}, { rainChance: 59 })));
+  assert.ok(/High chance of rain today \(60%\)/.test(adv({}, { rainChance: 60 })));
+  assert.ok(/Hot day/.test(adv({ temp: 32 })) && !/Extreme heat/.test(adv({ temp: 37.9 })));
+  assert.ok(/Extreme heat/.test(adv({ temp: 38 })));
+  assert.ok(!/jacket|Freezing/.test(adv({ temp: 18.1 })));
+  assert.ok(/light jacket/.test(adv({ temp: 18 })) && /light jacket/.test(adv({ temp: 10.1 })));
+  assert.ok(/warm jacket/.test(adv({ temp: 10 })) && /warm jacket/.test(adv({ temp: 0.1 })));
+  assert.ok(/Freezing/.test(adv({ temp: 0 })));
+  assert.ok(!/sunscreen/.test(adv({}, { uvMax: 7.9 })));
+  assert.ok(/UV is very high/.test(adv({}, { uvMax: 8 })));
+  assert.ok(/UV is extreme/.test(adv({}, { uvMax: 11 })));
+  assert.ok(!/wind/.test(adv({ windKph: 39.9 })));
+  assert.ok(/Strong wind \(40 km\/h\)/.test(adv({ windKph: 40 })));
+  assert.ok(/Strong wind/.test(adv({ windKph: 49.9 })));
+  assert.ok(/Dangerous wind \(50 km\/h\)/.test(adv({ windKph: 50 })));
+});
+t('advice priority + missing readings never invent tips', () => {
+  // Storm outranks rain-chance; falling snow/rain outrank the forecast chance.
+  assert.ok(/Thunderstorm/.test(adv({ code: 95 }, { rainChance: 90 })));
+  assert.ok(!/High chance/.test(adv({ code: 95 }, { rainChance: 90 })));
+  assert.ok(/Snow falling/.test(adv({ code: 73 }, { rainChance: 90 })));
+  assert.ok(/Rain is falling/.test(adv({ code: 63 }, { rainChance: 90 })));
+  // Regression: null temp used to satisfy temp <= 0 and report "Freezing".
+  assert.ok(/Fine weather/.test(adv({ temp: null })));
+  assert.ok(/Fine weather/.test(adv({ temp: undefined, windKph: null })));
+  assert.ok(/Fine weather/.test(adv({ temp: NaN, windKph: Infinity })));
+  assert.ok(/Fine weather/.test(adv({}, { rainChance: null, uvMax: null })));
+});
+t('compass sector boundaries, wrap, negative and invalid headings', () => {
+  assert.strictEqual(W.compass(0), 'N');
+  assert.strictEqual(W.compass(22.49), 'N');
+  assert.strictEqual(W.compass(22.5), 'NE');   // sector edge rounds to next point
+  assert.strictEqual(W.compass(67.5), 'E');
+  assert.strictEqual(W.compass(337.49), 'NW');
+  assert.strictEqual(W.compass(337.5), 'N');
+  assert.strictEqual(W.compass(360), 'N');
+  assert.strictEqual(W.compass(720 + 90), 'E');
+  assert.strictEqual(W.compass(-45), 'NW');
+  assert.strictEqual(W.compass(-22.5), 'N');
+  assert.strictEqual(W.compass(-23), 'NW');
+  assert.strictEqual(W.compass(-360), 'N');
+  [null, undefined, NaN, Infinity, -Infinity].forEach(
+    v => assert.strictEqual(W.compass(v), '—', String(v)));
+});
+t('moon phase boundaries: quarter/full, name edges, wrap, invalid date', () => {
+  const knownNew = Date.UTC(2000, 0, 6, 18, 14);
+  const atAge = days => W.moonPhase(new Date(knownNew + days * 86400000));
+  const quarter = atAge(29.530588853 / 4);
+  assert.strictEqual(quarter.name, 'First quarter');
+  assert.ok(Math.abs(quarter.illumination - 0.5) < 0.01, String(quarter.illumination));
+  const full = atAge(29.530588853 / 2);
+  assert.strictEqual(full.name, 'Full moon');
+  assert.ok(full.illumination > 0.99, String(full.illumination));
+  assert.strictEqual(atAge(1.84566 - 0.01).name, 'New moon');
+  assert.strictEqual(atAge(1.84566 + 0.01).name, 'Waxing crescent');
+  assert.strictEqual(atAge(29.530588853 + 0.5).name, 'New moon'); // wraps to next cycle
+  assert.strictEqual(atAge(-3).name, 'Waning crescent');          // before the epoch
+  assert.ok(atAge(-3).ageDays >= 0 && atAge(-3).ageDays < 29.530588853);
+  const bad = W.moonPhase(new Date('nonsense')); // regression: used to return NaN fields
+  assert.ok(isFinite(bad.ageDays) && isFinite(bad.illumination));
+  assert.ok(bad.illumination >= 0 && bad.illumination <= 1);
+});
+t('daylight formatting + parsing boundaries (polar day/night, 60m rollover)', () => {
+  assert.strictEqual(W.fmtDaylight(0), '0h 0m');        // polar night is real, not missing
+  assert.strictEqual(W.fmtDaylight(86400), '24h 0m');   // polar day
+  assert.strictEqual(W.fmtDaylight(43200), '12h 0m');
+  assert.strictEqual(W.fmtDaylight(43180), '12h 0m');   // 11h59m40s, never "11h 60m"
+  assert.strictEqual(W.fmtDaylight(3599), '1h 0m');
+  assert.strictEqual(W.fmtDaylight(3660), '1h 1m');
+  [null, undefined, NaN, Infinity, -1, '43200'].forEach(
+    v => assert.strictEqual(W.fmtDaylight(v), null, String(v)));
+  const data = JSON.parse(JSON.stringify(fixture));
+  data.daily.daylight_duration = [0, 86400];
+  const f = W.parseForecast(data, tokyo);
+  assert.strictEqual(f.daily[0].daylightSec, 0);
+  assert.strictEqual(f.daily[1].daylightSec, 86400);
+  const missing = W.parseForecast(JSON.parse(JSON.stringify(fixture)), tokyo);
+  assert.strictEqual(missing.daily[0].daylightSec, null);
+});
+t('christmas gate exact instants: Dec 23 countdown, Dec 27 on, Dec 28 00:00 off', () => {
+  const today = W.christmasTheme(new Date(2026, 11, 23, 12)); // 23 Dec 2026
+  assert.strictEqual(today.active, true);
+  assert.strictEqual(today.phase, 'countdown');
+  assert.strictEqual(today.daysToChristmas, 2);
+  assert.ok(/2 days to Christmas/.test(today.message));
+  assert.strictEqual(W.christmasTheme(new Date(2026, 10, 30, 23, 59, 59)).active, false);
+  assert.strictEqual(W.christmasTheme(new Date(2026, 11, 1, 0, 0, 0)).active, true);
+  const last = W.christmasTheme(new Date(2026, 11, 27, 23, 59, 59));
+  assert.strictEqual(last.active, true);
+  assert.strictEqual(last.phase, 'season');
+  const off = W.christmasTheme(new Date(2026, 11, 28, 0, 0, 0)); // auto-off, 3 days after Christmas
+  assert.strictEqual(off.active, false);
+  assert.strictEqual(off.phase, 'off');
+  assert.strictEqual(off.daysToChristmas, null);
+  assert.strictEqual(off.message, '');
+});
+console.log(`\n${n} tests passed`);

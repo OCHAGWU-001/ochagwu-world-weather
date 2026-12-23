@@ -47,6 +47,14 @@
     var v = unit === 'F' ? diffCelsius * 9 / 5 : diffCelsius;
     return (v > 0 ? '+' : '') + v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
   }
+  // Daylight length "11h 5m" from seconds; null when unknown. Rounds the
+  // total to whole minutes first, so 11h59m40s reads "12h 0m", never
+  // "11h 60m"; 0 (polar night) and 86400 (polar day) are real values.
+  function fmtDaylight(sec) {
+    if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return null;
+    var mins = Math.round(sec / 60);
+    return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
+  }
 
   // ---- Places: bundled countries -> major cities (world-data.js) ----
   function placesData() {
@@ -172,7 +180,7 @@
       hourly: hourly, daily: daily, minutely: minutely };
   }
   function compass(deg) {
-    if (deg === null || deg === undefined || isNaN(deg)) return '—';
+    if (deg === null || deg === undefined || isNaN(deg) || !isFinite(deg)) return '—';
     var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
@@ -184,19 +192,23 @@
   }
   function advice(f) {
     var c = f.current, today = f.daily[0] || {}, tips = [];
+    // Missing/non-finite readings must not trigger tips (null <= 0 is true,
+    // so a null temperature used to read as "Freezing"); NaN compares false.
+    var temp = (typeof c.temp === 'number' && isFinite(c.temp)) ? c.temp : NaN;
+    var windKph = (typeof c.windKph === 'number' && isFinite(c.windKph)) ? c.windKph : NaN;
     if (c.code >= 95) tips.push('⛈️ Thunderstorm about — stay indoors if you can, avoid open fields and tall trees.');
     else if (isSnowy(c.code)) tips.push('❄️ Snow falling — warm layers, careful on icy roads and pavements.');
     else if (isRainy(c.code)) tips.push('☔ Rain is falling — carry an umbrella and expect slow traffic / flooded spots.');
     else if ((today.rainChance || 0) >= 60) tips.push('☔ High chance of rain today (' + today.rainChance + '%) — pack an umbrella.');
     else if ((today.rainChance || 0) >= 30) tips.push('🌦️ Some rain possible today (' + today.rainChance + '%) — an umbrella is a good idea.');
-    if (c.temp >= 38) tips.push('🥵 Extreme heat — drink water often, rest in shade, avoid midday sun.');
-    else if (c.temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
-    if (c.temp <= 0) tips.push('🧊 Freezing — heavy coat, gloves and hat; watch for ice.');
-    else if (c.temp <= 10) tips.push('🧥 Cold — a warm jacket will help.');
-    else if (c.temp <= 18) tips.push('🧥 Cool — a light jacket will help.');
+    if (temp >= 38) tips.push('🥵 Extreme heat — drink water often, rest in shade, avoid midday sun.');
+    else if (temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
+    if (temp <= 0) tips.push('🧊 Freezing — heavy coat, gloves and hat; watch for ice.');
+    else if (temp <= 10) tips.push('🧥 Cold — a warm jacket will help.');
+    else if (temp <= 18) tips.push('🧥 Cool — a light jacket will help.');
     if ((today.uvMax || 0) >= 8) tips.push('🧴 UV is ' + uvLabel(today.uvMax).toLowerCase() + ' today — sunscreen, cap and shade between 11am–3pm.');
-    if (c.windKph >= 50) tips.push('💨 Dangerous wind (' + Math.round(c.windKph) + ' km/h) — secure loose items, be careful travelling.');
-    else if (c.windKph >= 40) tips.push('💨 Strong wind (' + Math.round(c.windKph) + ' km/h) — secure loose items outdoors.');
+    if (windKph >= 50) tips.push('💨 Dangerous wind (' + Math.round(windKph) + ' km/h) — secure loose items, be careful travelling.');
+    else if (windKph >= 40) tips.push('💨 Strong wind (' + Math.round(windKph) + ' km/h) — secure loose items outdoors.');
     if (!tips.length) tips.push('✅ Fine weather — good day to be out and about.');
     return tips;
   }
@@ -413,7 +425,9 @@
   function moonPhase(date) {
     var synodic = 29.530588853;
     var knownNew = Date.UTC(2000, 0, 6, 18, 14); // new moon 6 Jan 2000
-    var days = ((date || new Date()).getTime() - knownNew) / 86400000;
+    var d = date instanceof Date ? date : (date == null ? new Date() : new Date(date));
+    if (isNaN(d.getTime())) d = new Date(); // never return NaN age/illumination
+    var days = (d.getTime() - knownNew) / 86400000;
     var age = ((days % synodic) + synodic) % synodic;
     var illum = (1 - Math.cos(2 * Math.PI * age / synodic)) / 2;
     var names = [[1.84566, 'New moon', '🌑'], [5.53699, 'Waxing crescent', '🌒'],
@@ -526,7 +540,7 @@
   }
 
   var api = { describe: describe, isRainy: isRainy, isSnowy: isSnowy, toUnit: toUnit,
-    fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff,
+    fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff, fmtDaylight: fmtDaylight,
     buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
     buildMetUrl: buildMetUrl, parseMet: parseMet, compareSources: compareSources,
     MET_USER_AGENT: MET_USER_AGENT, parseAir: parseAir,
