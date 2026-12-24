@@ -185,7 +185,7 @@
     return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
   function uvLabel(uv) {
-    if (uv === null || uv === undefined || isNaN(uv)) return '—';
+    if (uv === null || uv === undefined || isNaN(uv) || !isFinite(uv) || uv < 0) return '—';
     if (uv < 3) return 'Low'; if (uv < 6) return 'Moderate';
     if (uv < 8) return 'High'; if (uv < 11) return 'Very high';
     return 'Extreme';
@@ -320,11 +320,15 @@
     return best ? { place: best, distanceKm: bestKm } : null;
   }
   function haversineKm(lat1, lon1, lat2, lon2) {
+    // Missing GPS coords must not silently become 0,0 (Gulf of Guinea):
+    // nearestPlace(null, null) used to return a plausible wrong place.
+    var ok = function (v, max) { return typeof v === 'number' && isFinite(v) && Math.abs(v) <= max; };
+    if (!ok(lat1, 90) || !ok(lat2, 90) || !ok(lon1, 180) || !ok(lon2, 180)) return NaN;
     var R = 6371, p = Math.PI / 180;
     var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
       Math.cos(lat1 * p) * Math.cos(lat2 * p) *
       Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
-    return 2 * R * Math.asin(Math.sqrt(a));
+    return 2 * R * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
   }
   function quakeAlert(feature, place) {
     var pr = feature.properties || {}, g = (feature.geometry || {}).coordinates || [];
@@ -477,7 +481,7 @@
   }
 
   function visibilityLabel(m) {
-    if (m === null || m === undefined || isNaN(m)) return '—';
+    if (m === null || m === undefined || isNaN(m) || !isFinite(m) || m < 0) return '—';
     if (m >= 20000) return 'Excellent'; if (m >= 10000) return 'Good';
     if (m >= 4000) return 'Moderate'; if (m >= 1000) return 'Poor';
     return 'Very poor';
@@ -499,6 +503,7 @@
     return (list || []).some(function (p) { return favouriteKey(p) === k; });
   }
   function toggleFavourite(list, place, max) {
+    if (!place || !place.name) return (list || []).slice();
     var out = (list || []).slice();
     if (isFavourite(out, place)) {
       return out.filter(function (p) { return favouriteKey(p) !== favouriteKey(place); });

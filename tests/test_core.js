@@ -505,4 +505,29 @@ t('christmas gate exact instants: Dec 23 countdown, Dec 27 on, Dec 28 00:00 off'
   assert.strictEqual(off.daysToChristmas, null);
   assert.strictEqual(off.message, '');
 });
+t('missing/invalid GPS coords never resolve to a wrong nearest city', () => {
+  // Regression: null coords coerced to 0,0 (Gulf of Guinea) and returned
+  // a plausible-looking but wrong nearest place instead of no result.
+  [null, undefined, NaN, Infinity, '35.7'].forEach(v => {
+    assert.strictEqual(W.nearestPlace(v, 139.7), null, String(v));
+    assert.strictEqual(W.nearestPlace(35.7, v), null, String(v));
+    assert.ok(isNaN(W.haversineKm(v, 139.7, 35.7, 139.7)), String(v));
+  });
+  assert.strictEqual(W.nearestPlace(91, 139.7), null);   // latitude out of range
+  assert.strictEqual(W.nearestPlace(35.7, 181), null);   // longitude out of range
+  const tokyo = W.nearestPlace(35.6762, 139.6503);
+  assert.ok(tokyo && tokyo.place.country === 'Japan' && tokyo.distanceKm < 10);
+  assert.strictEqual(W.haversineKm(9, 8, 9, 8), 0);
+  assert.ok(Math.abs(W.haversineKm(0, 0, 0, 180) - 20015) < 1); // antipodal, no NaN
+});
+t('negative UV/visibility and missing favourite place are not faked', () => {
+  assert.strictEqual(W.uvLabel(-1), '—');        // used to read 'Low'
+  assert.strictEqual(W.uvLabel(Infinity), '—');  // used to read 'Extreme'
+  assert.strictEqual(W.uvLabel(0), 'Low');
+  assert.strictEqual(W.visibilityLabel(-5), '—'); // used to read 'Very poor'
+  assert.strictEqual(W.visibilityLabel(0), 'Very poor');
+  const saved = [{ name: 'Tokyo', lat: 35.68, lon: 139.69 }];
+  assert.deepStrictEqual(W.toggleFavourite(saved, null), saved); // used to save null
+  assert.deepStrictEqual(W.toggleFavourite([], undefined), []);
+});
 console.log(`\n${n} tests passed`);
