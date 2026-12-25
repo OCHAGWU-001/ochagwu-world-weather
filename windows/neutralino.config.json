@@ -1,6 +1,6 @@
 {
   "applicationId": "com.isaac.ochagwuworldweather",
-  "version": "1.7.0",
+  "version": "1.10.0",
   "defaultMode": "window",
   "port": 0,
   "documentRoot": "/resources/",
@@ -8,16 +8,32 @@
   "enableServer": true,
   "enableNativeAPI": true,
   "tokenSecurity": "one-time",
-  "logging": { "enabled": false, "writeToLogFile": false },
-  "nativeAllowList": ["app.*", "os.*", "window.*", "events.*"],
+  "logging": {
+    "enabled": false,
+    "writeToLogFile": false
+  },
+  "nativeAllowList": [
+    "app.*",
+    "os.*",
+    "window.*",
+    "events.*"
+  ],
   "modes": {
     "window": {
       "title": "OCHAGWU World Weather",
-      "width": 1100, "height": 820, "minWidth": 300, "minHeight": 380,
-      "resizable": true, "alwaysOnTop": false, "center": true,
+      "width": 1100,
+      "height": 820,
+      "minWidth": 300,
+      "minHeight": 380,
+      "resizable": true,
+      "alwaysOnTop": false,
+      "center": true,
       "icon": "/resources/icons/appIcon.png",
-      "enableInspector": false, "borderless": false, "maximize": false,
-      "hidden": false, "exitProcessOnClose": true
+      "enableInspector": false,
+      "borderless": false,
+      "maximize": false,
+      "hidden": false,
+      "exitProcessOnClose": true
     }
   },
   "cli": {

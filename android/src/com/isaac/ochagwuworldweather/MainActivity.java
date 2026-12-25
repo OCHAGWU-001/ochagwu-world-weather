@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION}, 11);
                 } else {
-                    callback.invoke(origin, true, false);
+                    callback.invoke(origin, true, true);
                 }
             }
         });
@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
         if (requestCode == 11 && geoCallback != null) {
             boolean granted = false;
             for (int r : grantResults) if (r == PackageManager.PERMISSION_GRANTED) granted = true;
-            geoCallback.invoke(geoOrigin, granted, false);
+            geoCallback.invoke(geoOrigin, granted, true);
             geoCallback = null; geoOrigin = null;
         }
     }

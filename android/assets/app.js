@@ -12,6 +12,7 @@
     place = W.citiesOf('Nigeria').filter(function (c) { return c.name === 'Lagos'; })[0] || W.allCities()[0];
   }
   var openCountry = place.country || 'Nigeria';
+  var manualOverride = false; // user picked a place this session: late GPS must not yank it away
   var forecast = null;
   // Second source (MET Norway) + air quality: optional extras that must
   // never block or break the main Open-Meteo forecast.
@@ -94,7 +95,8 @@
     return new Date(dateIso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   }
 
-  function selectPlace(p) {
+  function selectPlace(p, source) {
+    if (source !== 'gps') manualOverride = true;
     place = p; if (p.country) openCountry = p.country;
     localStorage.setItem('ow-place', JSON.stringify(p));
     renderPicker(); renderFavourites(); syncNative(); load(); if (typeof renderPremium === 'function') { renderPremium(); loadPremiumData(); }
@@ -211,8 +213,7 @@
     renderAlerts(f);
     renderCompare(f);
     var moon = W.moonPhase(new Date());
-    var daylight = today.daylightSec ? Math.floor(today.daylightSec / 3600) + 'h ' +
-      Math.round((today.daylightSec % 3600) / 60) + 'm' : null;
+    var daylight = W.fmtDaylight(today.daylightSec);
     var details = [
       ['🤔 Feels like', W.fmtTemp(c.feelsLike, unit)],
       ['💧 Humidity', c.humidity == null ? '—' : Math.round(c.humidity) + '%'],
@@ -545,29 +546,55 @@
   });
 
 
-  // ---- Location: first-open prompt + "Use my location" (GPS / device location) ----
+  // ---- Location: GPS auto-pickup on every opening (once allowed) ----
+  // Isaac, 25 Dec 2026: pick up the device GPS automatically — do not
+  // blindly reuse the previous/manual place. Manual search/browse and
+  // favourites still work and win for the rest of the session; if GPS
+  // is denied/unavailable we fall back to the saved/manual place.
   function locationStatus(msg) { var el = $('status'); if (el) el.textContent = msg; }
-  function useMyLocation(done) {
-    if (!navigator.geolocation) { locationStatus('Location is not available on this device — please choose your location below.'); if (done) done(false); return; }
-    locationStatus('📍 Finding your location… allow location access if asked.');
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      var near = W.nearestPlace(pos.coords.latitude, pos.coords.longitude);
-      try { localStorage.setItem('ow-location-asked', 'granted'); } catch (e) {}
-      if (near && near.place) {
-        selectPlace(near.place);
-        locationStatus('📍 Showing weather for your nearest location: ' + near.place.name + (near.place.state ? ', ' + near.place.state : (near.place.country ? ', ' + near.place.country : '')) + ' (' + Math.round(near.distanceKm) + ' km away).');
-        if (done) done(true);
-      } else { locationStatus('Could not match your location — please choose below.'); if (done) done(false); }
-    }, function () {
-      try { localStorage.setItem('ow-location-asked', 'denied'); } catch (e) {}
-      locationStatus('Location access was not allowed — please select your location below. Search any city or town, or tap your country.');
-      var search = $('search'); if (search) { search.scrollIntoView({behavior:'smooth', block:'center'}); search.focus(); }
+  function useMyLocation(done, opts) {
+    opts = opts || {};
+    function fallback(msg) {
+      locationStatus(msg);
+      if (opts.loadFallback) load(); // saved/manual place, never a blank app
       if (done) done(false);
-    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+    }
+    if (!navigator.geolocation) {
+      fallback('Location is not available on this device — showing your saved place. Search any city or town, or tap your country below.');
+      return;
+    }
+    locationStatus('📍 Picking up your device location (GPS)… allow location access if asked.');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      var near = W.nearestPlace(lat, lon);
+      try { localStorage.setItem('ow-location-asked', 'granted'); } catch (e) {}
+      if (opts.auto && manualOverride) { if (done) done(false); return; }
+      if (near && near.place) {
+        // Far from every listed city (e.g. Bauchi): forecast the exact
+        // GPS coordinates, never a distant city's weather.
+        var tz = near.place.timezone;
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) {}
+        selectPlace({ name: 'My location', admin1: 'near ' + near.place.name,
+          country: near.place.country, emoji: '📍', lat: lat, lon: lon, timezone: tz }, 'gps');
+        locationStatus('📍 Precise GPS location picked up automatically — showing weather for exactly where you are (nearest listed place: ' +
+          near.place.name + ', ' + Math.round(near.distanceKm) + ' km away).');
+        if (done) done(true);
+      } else {
+        fallback('Could not match your GPS location — showing your saved place. Please choose below if needed.');
+      }
+    }, function (err) {
+      if (err && err.code === 1) { // permission denied: remember, manual still works
+        try { localStorage.setItem('ow-location-asked', 'denied'); } catch (e) {}
+        fallback('Location access was not allowed — showing your saved place. Search any city or town, tap your country, or tap “Use my location” to try again.');
+        if (!opts.auto) { var s = $('search'); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'center' }); s.focus(); } }
+      } else { // timeout/unavailable: keep permission, retry next opening
+        fallback('GPS could not get a fix right now — showing your saved place. Tap “Use my location” to retry, or choose manually below.');
+      }
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   }
 
 
-  // ---- Premium: features worth paying for (7-day free trial, then Store) ----
+  // ---- Premium: $1.99 ONE-TIME (Isaac, 25 Dec 2026 — never a subscription) ----
   function isPremium() {
     try {
       if (localStorage.getItem('ow-premium') === 'yes') return true;
@@ -594,7 +621,7 @@
         premiumCard('🔒 Best-day planner', 'We score the next 16 days and tell you the best day for your outing, trip or event.') +
         premiumCard('🔒 Premium themes + weather report', 'Sunset, Ocean and Midnight themes, plus a beautiful shareable report for family and friends.') +
         '<button id="trialBtn" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Start 7-day FREE Premium trial</button>' +
-        '<p style="font-size:13px;opacity:.85">After trial: $1.99/month or $9.99/year via Microsoft Store. Cancel anytime.</p>';
+        '<p style="font-size:13px;opacity:.9">After the trial, Premium is <b>$1.99 one-time</b> via Microsoft Store — pay once, yours forever. No subscription, ever.</p>';
       var hero = $('hero'); hero.parentNode.insertBefore(box, hero.nextSibling);
       $('trialBtn').addEventListener('click', function () {
         try { localStorage.setItem('ow-premium-trial', String(Date.now())); } catch (e) {}
@@ -693,9 +720,9 @@
     if (search && search.parentNode) search.parentNode.insertBefore(card, search);
     else document.body.insertBefore(card, document.body.firstChild);
   }
-  function showLocationPrompt() {
+  function startLocation() {
     var asked = null; try { asked = localStorage.getItem('ow-location-asked'); } catch (e) {}
-    // "Use my location" button beside search, always available.
+    // "Use my location" button beside search, always available (manual retry).
     var search = $('search');
     if (search && !$('locBtn')) {
       var btn = document.createElement('button');
@@ -704,21 +731,42 @@
       btn.addEventListener('click', function () { useMyLocation(); });
       search.parentNode.insertBefore(btn, search.nextSibling);
     }
-    if (hadSavedPlace || asked) return; // only prompt on first opening
+    // GPS auto-pickup: permission already granted (remembered, or the
+    // browser Permissions API says so) -> fresh GPS fix on EVERY opening,
+    // not the blind previous/manual place. Saved place loads only as
+    // fallback if GPS fails. Denied/manual choice is respected (no nag
+    // prompt) and the button above can retry any time.
+    if (asked === 'granted') { useMyLocation(null, { auto: true, loadFallback: true }); return; }
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
+        if (st.state === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
+        else if (st.state === 'prompt' && !asked && !hadSavedPlace) showLocationPrompt();
+        else load();
+      }).catch(function () {
+        if (!asked && !hadSavedPlace) showLocationPrompt(); else load();
+      });
+      return;
+    }
+    if (!asked && !hadSavedPlace) { showLocationPrompt(); return; }
+    load(); // denied/manual/saved: fallback place, button retries GPS
+  }
+  function showLocationPrompt() {
     var overlay = document.createElement('div');
     overlay.id = 'locPrompt';
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(5,10,25,.72);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px';
-    overlay.innerHTML = '<div style="background:#fff;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
+    overlay.innerHTML = '<div style="background:#e8f0f6;color:#111827;max-width:420px;width:100%;border-radius:22px;padding:28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">' +
       '<div style="font-size:44px">📍</div><h2 style="margin:10px 0">Welcome to OCHAGWU World Weather!</h2>' +
       '<p style="line-height:1.55">We are so glad you are here — enjoy your day, and always check your weather before you step out! Allow location access and we will automatically show the weather where you are, no need to search. Your location is only used to find your nearest forecast place.</p>' +
       '<button id="locAllow" style="width:100%;padding:15px;border:0;border-radius:14px;background:#f5a623;font-weight:900;font-size:16px;cursor:pointer">Allow location access</button>' +
-      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #d1d5db;border-radius:14px;background:#fff;font-weight:700;cursor:pointer">Choose my location myself</button>' +
+      '<button id="locManual" style="width:100%;padding:13px;margin-top:10px;border:1px solid #c3d2de;border-radius:14px;background:#eef4f8;font-weight:700;cursor:pointer">Choose my location myself</button>' +
       '<p style="color:#6b7280;font-size:13px">Developed by Isaac Ochagwu Ijachi</p></div>';
     document.body.appendChild(overlay);
-    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(); });
+    $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(null, { loadFallback: true }); });
     $('locManual').addEventListener('click', function () {
       try { localStorage.setItem('ow-location-asked', 'manual'); } catch (e) {}
+      manualOverride = true;
       overlay.remove();
+      load();
       locationStatus('Please select your location below. Search any city or town, or tap your country.');
       var s2 = $('search'); if (s2) { s2.scrollIntoView({behavior:'smooth', block:'center'}); s2.focus(); }
     });
@@ -777,9 +825,8 @@
   showWelcomeBanner();
   renderPremium();
   loadPremiumData();
-  showLocationPrompt();
   saveSettings();
-  load();
+  startLocation(); // GPS auto-pickup first; saved/manual place is fallback
 
   // Web good-night: while this page stays open, fire once at 21:00 browser-local
   // time (Android app does this in the background in the place's timezone).
