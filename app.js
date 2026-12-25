@@ -282,6 +282,20 @@
     box.innerHTML = alerts.map(function (a) {
       return '<div class="alert"><strong>' + esc(a.title) + '</strong><br>' + esc(a.body) + '</div>';
     }).join('');
+    // Deliver opted-in extreme alerts as real notifications too (Windows
+    // toast / Android / web), once per alert per day — including while
+    // the app sits in widget or tray mode.
+    if (settings.extreme && alerts.length && typeof notifyUser === 'function') {
+      var day = new Date().toISOString().slice(0, 10);
+      alerts.forEach(function (a) {
+        var k = 'ochagwu-alert-sent-' + day + '-' + a.title;
+        try {
+          if (localStorage.getItem(k)) return;
+          localStorage.setItem(k, '1');
+        } catch (e) {}
+        notifyUser(a.title, a.body);
+      });
+    }
   }
   // Two-source temperature check: Open-Meteo vs MET Norway.
   function renderCompare(f) {
@@ -495,8 +509,28 @@
       el.checked = !!settings[pair[1]];
       el.addEventListener('change', function () { settings[pair[1]] = el.checked; saveSettings(); });
     });
+  // One notification route for every platform: Windows desktop uses a
+  // native toast (web Notification has no prompt in Neutralino), Android
+  // uses its bridge, browsers use the web Notification API.
+  function notifyUser(title, body) {
+    if (window.ochagwuDesktop && window.ochagwuDesktop.notify)
+      return window.ochagwuDesktop.notify(title, body);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body }); return Promise.resolve(true); }
+      catch (e) { return Promise.resolve(false); }
+    }
+    return Promise.resolve(false);
+  }
   $('enableBtn').addEventListener('click', function () {
-    if (window.OchagwuNative && window.OchagwuNative.requestPermission) {
+    if (window.ochagwuDesktop && window.ochagwuDesktop.notify) {
+      // Windows: no web permission prompt exists — enable = native toast.
+      // Send a real test toast so Isaac can see it working immediately.
+      window.ochagwuDesktop.testNotification().then(function (ok) {
+        $('setStatus').textContent = ok
+          ? '✅ Windows notifications ON — a test notification was just sent. Alerts you switch on above will arrive as Windows notifications, even in widget/tray mode. If you did not see it, check Windows Settings → System → Notifications (and Focus/Do not disturb).'
+          : '⚠️ Windows notification could not be sent — check Windows Settings → System → Notifications for this app, then tap Enable again.';
+      });
+    } else if (window.OchagwuNative && window.OchagwuNative.requestPermission) {
       window.OchagwuNative.requestPermission();
       $('setStatus').textContent = 'Permission requested — allow notifications so alerts can reach you.';
     } else if ('Notification' in window) {
@@ -506,10 +540,10 @@
           : 'Notifications not allowed (' + p + ') — enable them in browser/app settings to get alerts.';
         if (p === 'granted' && forecast && settings.night && !settings.morning) {
           var m = W.nightSummary(forecast);
-          new Notification(m.title, { body: m.body });
+          notifyUser(m.title, m.body);
         } else if (p === 'granted' && forecast && settings.morning) {
           var m = W.morningSummary(forecast);
-          new Notification(m.title, { body: m.body });
+          notifyUser(m.title, m.body);
         }
       });
     } else {
@@ -518,6 +552,26 @@
     saveSettings();
   });
 
+  var testBtn = $('testNotifyBtn');
+  if (testBtn) testBtn.addEventListener('click', function () {
+    if (window.ochagwuDesktop && window.ochagwuDesktop.testNotification) {
+      window.ochagwuDesktop.testNotification().then(function (ok) {
+        $('setStatus').textContent = ok
+          ? '✅ Test notification sent — check the Windows notification area (bottom-right / bell).'
+          : '⚠️ Test notification could not be sent — check Windows Settings → System → Notifications.';
+      });
+    } else if ('Notification' in window) {
+      Notification.requestPermission().then(function (perm) {
+        if (perm === 'granted') { notifyUser(document.title.split('—')[0].trim(), 'Test notification — alerts are working.'); $('setStatus').textContent = '✅ Test notification sent.'; }
+        else $('setStatus').textContent = 'Notifications not allowed (' + perm + ') — enable them in browser/app settings.';
+      });
+    } else if (window.OchagwuNative && window.OchagwuNative.requestPermission) {
+      window.OchagwuNative.requestPermission();
+      $('setStatus').textContent = 'Permission requested — allow notifications so alerts can reach you.';
+    } else {
+      $('setStatus').textContent = 'Notifications are not supported here.';
+    }
+  });
   $('search').addEventListener('input', renderSearch);
   $('refreshBtn').addEventListener('click', load);
   // Float: user-enabled operable floating window (Android freeform).
@@ -831,14 +885,15 @@
   // Web good-night: while this page stays open, fire once at 21:00 browser-local
   // time (Android app does this in the background in the place's timezone).
   setInterval(function () {
-    if (!settings.night || !forecast || !('Notification' in window) ||
-        Notification.permission !== 'granted') return;
+    if (!settings.night || !forecast) return;
+    if (!(window.ochagwuDesktop && window.ochagwuDesktop.notify) &&
+        !('Notification' in window && Notification.permission === 'granted')) return;
     var now = new Date();
     if (now.getHours() !== 21 || now.getMinutes() > 4) return;
     var key = 'ow-night-sent-' + now.toISOString().slice(0, 10);
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, '1');
     var m = W.nightSummary(forecast);
-    new Notification(m.title, { body: m.body });
+    notifyUser(m.title, m.body);
   }, 60000);
 })();

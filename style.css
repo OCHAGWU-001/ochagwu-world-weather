@@ -1,8 +1,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--ink:#0b2239;--muted:#4a6a86;--card:rgba(255,255,255,.82);--line:rgba(11,60,100,.12);
+:root{--ink:#0b2239;--muted:#4a6a86;--card:rgba(216,231,242,.94);--line:rgba(11,60,100,.12);
 --green:#008751;--amber:#f5a623;--radius:20px;--shadow:0 18px 45px rgba(4,47,80,.18)}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
-min-height:100vh;background:linear-gradient(180deg,#7ec8f7 0%,#bfe6fb 42%,#eaf7ee 100%)}
+min-height:100vh;background:linear-gradient(180deg,#67b4ea 0%,#9fd2f2 42%,#d3e8d5 100%)}
 body.night{background:linear-gradient(180deg,#0a1e3c 0%,#12325e 55%,#1b4a5e 100%);color:#eaf4ff}
 body.night{--card:rgba(13,38,66,.85);--muted:#a9c4de;--line:rgba(255,255,255,.14)}
 .sky{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
@@ -80,7 +80,7 @@ footer a{color:inherit}
 .picker h4{margin:14px 0 10px;font-size:16px}
 .states{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin}
 .lgas{display:flex;flex-wrap:wrap;gap:8px}
-.lga{border:1px solid var(--line);background:rgba(255,255,255,.55);color:inherit;
+.lga{border:1px solid var(--line);background:rgba(222,236,246,.8);color:inherit;
 padding:9px 14px;border-radius:999px;font-weight:700;cursor:pointer}
 body.night .lga{background:rgba(255,255,255,.08)}
 .lga small{color:var(--muted);font-weight:600}
@@ -197,3 +197,31 @@ border:2px solid #fbbf24;box-shadow:0 12px 30px rgba(0,0,0,.35)}
 text-shadow:0 0 6px rgba(255,255,255,.8);animation:christmas-fall linear infinite}
 @keyframes christmas-fall{to{transform:translateY(112vh) translateX(4vw) rotate(300deg)}}
 @media(prefers-reduced-motion:reduce){.christmas-snow{display:none}}
+
+/* Floating desktop widget (Windows/Neutralino) — dedicated compact view,
+   not a shrunken full UI. */
+#desktopWidget{display:none}
+body.widget-mode{margin:0;overflow:hidden;background:transparent}
+body.widget-mode .wrap,body.widget-mode .sky,body.widget-mode .christmas-snow{display:none!important}
+body.widget-mode #desktopWidget{display:block;height:100vh;box-sizing:border-box;padding:14px 16px;
+  border-radius:18px;color:#fff;font-family:system-ui,Segoe UI,sans-serif;
+  background:linear-gradient(160deg,rgba(10,60,110,.96),rgba(8,120,160,.94) 55%,rgba(245,166,35,.88));
+  box-shadow:0 10px 34px rgba(0,0,0,.4)}
+.dw-head{display:flex;justify-content:space-between;align-items:center;cursor:move;user-select:none}
+.dw-app{font-weight:700;font-size:13px;letter-spacing:.02em}
+.dw-btns button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:8px;
+  width:28px;height:26px;margin-left:4px;cursor:pointer;font-size:13px}
+.dw-btns button:hover{background:rgba(255,255,255,.32)}
+.dw-place{margin-top:10px;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-main{display:flex;align-items:center;gap:10px}
+.dw-temp{font-size:58px;font-weight:800;line-height:1.05}
+.dw-icon{font-size:42px}
+.dw-cond{font-size:15px;opacity:.95}
+.dw-hilo{font-size:13px;opacity:.85;margin-top:2px}
+.dw-hours{display:flex;gap:6px;margin-top:12px}
+.dw-hour{flex:1;text-align:center;background:rgba(255,255,255,.14);border-radius:10px;padding:6px 2px;
+  display:flex;flex-direction:column;gap:1px;font-size:12px}
+.dw-hour b{font-size:16px}.dw-hour small{opacity:.85}
+.dw-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:11px;opacity:.92}
+.dw-foot input[type=range]{width:74px;vertical-align:middle}
+.dw-hint{font-size:10px;opacity:.7;margin-top:4px}

@@ -26,7 +26,11 @@
     var c = CODES[code] || ['Unknown', '🌡️', '🌡️'];
     return { label: c[0], icon: isDay === 0 ? c[2] : c[1] };
   }
-  function isRainy(code) { return code >= 51 && code < 71 || code >= 80; }
+  // Rain/drizzle/showers/thunderstorm only: snow showers (85, 86) used to
+  // count as rain here (code >= 80), so night summaries warned of rain in snow.
+  function isRainy(code) {
+    return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  }
   function isSnowy(code) { return code >= 71 && code <= 77 || code === 85 || code === 86; }
   function toUnit(celsius, unit) {
     if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
@@ -46,6 +50,14 @@
     if (diffCelsius === null || diffCelsius === undefined || isNaN(diffCelsius)) return '—';
     var v = unit === 'F' ? diffCelsius * 9 / 5 : diffCelsius;
     return (v > 0 ? '+' : '') + v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
+  }
+  // Daylight length "11h 5m" from seconds; null when unknown. Rounds the
+  // total to whole minutes first, so 11h59m40s reads "12h 0m", never
+  // "11h 60m"; 0 (polar night) and 86400 (polar day) are real values.
+  function fmtDaylight(sec) {
+    if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return null;
+    var mins = Math.round(sec / 60);
+    return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
   }
 
   // ---- Places: bundled countries -> major cities (world-data.js) ----
@@ -172,31 +184,35 @@
       hourly: hourly, daily: daily, minutely: minutely };
   }
   function compass(deg) {
-    if (deg === null || deg === undefined || isNaN(deg)) return '—';
+    if (deg === null || deg === undefined || isNaN(deg) || !isFinite(deg)) return '—';
     var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
   function uvLabel(uv) {
-    if (uv === null || uv === undefined || isNaN(uv)) return '—';
+    if (uv === null || uv === undefined || isNaN(uv) || !isFinite(uv) || uv < 0) return '—';
     if (uv < 3) return 'Low'; if (uv < 6) return 'Moderate';
     if (uv < 8) return 'High'; if (uv < 11) return 'Very high';
     return 'Extreme';
   }
   function advice(f) {
     var c = f.current, today = f.daily[0] || {}, tips = [];
+    // Missing/non-finite readings must not trigger tips (null <= 0 is true,
+    // so a null temperature used to read as "Freezing"); NaN compares false.
+    var temp = (typeof c.temp === 'number' && isFinite(c.temp)) ? c.temp : NaN;
+    var windKph = (typeof c.windKph === 'number' && isFinite(c.windKph)) ? c.windKph : NaN;
     if (c.code >= 95) tips.push('⛈️ Thunderstorm about — stay indoors if you can, avoid open fields and tall trees.');
     else if (isSnowy(c.code)) tips.push('❄️ Snow falling — warm layers, careful on icy roads and pavements.');
     else if (isRainy(c.code)) tips.push('☔ Rain is falling — carry an umbrella and expect slow traffic / flooded spots.');
     else if ((today.rainChance || 0) >= 60) tips.push('☔ High chance of rain today (' + today.rainChance + '%) — pack an umbrella.');
     else if ((today.rainChance || 0) >= 30) tips.push('🌦️ Some rain possible today (' + today.rainChance + '%) — an umbrella is a good idea.');
-    if (c.temp >= 38) tips.push('🥵 Extreme heat — drink water often, rest in shade, avoid midday sun.');
-    else if (c.temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
-    if (c.temp <= 0) tips.push('🧊 Freezing — heavy coat, gloves and hat; watch for ice.');
-    else if (c.temp <= 10) tips.push('🧥 Cold — a warm jacket will help.');
-    else if (c.temp <= 18) tips.push('🧥 Cool — a light jacket will help.');
+    if (temp >= 38) tips.push('🥵 Extreme heat — drink water often, rest in shade, avoid midday sun.');
+    else if (temp >= 32) tips.push('☀️ Hot day — stay hydrated and use shade where you can.');
+    if (temp <= 0) tips.push('🧊 Freezing — heavy coat, gloves and hat; watch for ice.');
+    else if (temp <= 10) tips.push('🧥 Cold — a warm jacket will help.');
+    else if (temp <= 18) tips.push('🧥 Cool — a light jacket will help.');
     if ((today.uvMax || 0) >= 8) tips.push('🧴 UV is ' + uvLabel(today.uvMax).toLowerCase() + ' today — sunscreen, cap and shade between 11am–3pm.');
-    if (c.windKph >= 50) tips.push('💨 Dangerous wind (' + Math.round(c.windKph) + ' km/h) — secure loose items, be careful travelling.');
-    else if (c.windKph >= 40) tips.push('💨 Strong wind (' + Math.round(c.windKph) + ' km/h) — secure loose items outdoors.');
+    if (windKph >= 50) tips.push('💨 Dangerous wind (' + Math.round(windKph) + ' km/h) — secure loose items, be careful travelling.');
+    else if (windKph >= 40) tips.push('💨 Strong wind (' + Math.round(windKph) + ' km/h) — secure loose items outdoors.');
     if (!tips.length) tips.push('✅ Fine weather — good day to be out and about.');
     return tips;
   }
@@ -308,11 +324,15 @@
     return best ? { place: best, distanceKm: bestKm } : null;
   }
   function haversineKm(lat1, lon1, lat2, lon2) {
+    // Missing GPS coords must not silently become 0,0 (Gulf of Guinea):
+    // nearestPlace(null, null) used to return a plausible wrong place.
+    var ok = function (v, max) { return typeof v === 'number' && isFinite(v) && Math.abs(v) <= max; };
+    if (!ok(lat1, 90) || !ok(lat2, 90) || !ok(lon1, 180) || !ok(lon2, 180)) return NaN;
     var R = 6371, p = Math.PI / 180;
     var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
       Math.cos(lat1 * p) * Math.cos(lat2 * p) *
       Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
-    return 2 * R * Math.asin(Math.sqrt(a));
+    return 2 * R * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
   }
   function quakeAlert(feature, place) {
     var pr = feature.properties || {}, g = (feature.geometry || {}).coordinates || [];
@@ -345,6 +365,11 @@
       condition: d.label + ' \u00B7 feels ' + fmtTemp(c.feelsLike, unit),
       hilo: 'H ' + fmtTemp(today.max, unit) + '  L ' + fmtTemp(today.min, unit) +
         (today.rainChance == null ? '' : '  Rain ' + today.rainChance + '%'),
+      hours: (f.hourly || []).slice(0, 5).map(function (h, i) {
+        var hd = describe(h.code, h.isDay);
+        return { t: i === 0 ? 'Now' : String(h.time || '').slice(11, 16), icon: hd.icon,
+          temp: fmtTemp(h.temp, unit), rain: h.rainChance == null ? '—' : h.rainChance + '%' };
+      }),
       updated: c.time || '' };
   }
   // Responsive mode for phones, split-screen halves, foldables, tablets, desktop.
@@ -413,7 +438,9 @@
   function moonPhase(date) {
     var synodic = 29.530588853;
     var knownNew = Date.UTC(2000, 0, 6, 18, 14); // new moon 6 Jan 2000
-    var days = ((date || new Date()).getTime() - knownNew) / 86400000;
+    var d = date instanceof Date ? date : (date == null ? new Date() : new Date(date));
+    if (isNaN(d.getTime())) d = new Date(); // never return NaN age/illumination
+    var days = (d.getTime() - knownNew) / 86400000;
     var age = ((days % synodic) + synodic) % synodic;
     var illum = (1 - Math.cos(2 * Math.PI * age / synodic)) / 2;
     var names = [[1.84566, 'New moon', '🌑'], [5.53699, 'Waxing crescent', '🌒'],
@@ -463,7 +490,7 @@
   }
 
   function visibilityLabel(m) {
-    if (m === null || m === undefined || isNaN(m)) return '—';
+    if (m === null || m === undefined || isNaN(m) || !isFinite(m) || m < 0) return '—';
     if (m >= 20000) return 'Excellent'; if (m >= 10000) return 'Good';
     if (m >= 4000) return 'Moderate'; if (m >= 1000) return 'Poor';
     return 'Very poor';
@@ -485,6 +512,7 @@
     return (list || []).some(function (p) { return favouriteKey(p) === k; });
   }
   function toggleFavourite(list, place, max) {
+    if (!place || !place.name) return (list || []).slice();
     var out = (list || []).slice();
     if (isFavourite(out, place)) {
       return out.filter(function (p) { return favouriteKey(p) !== favouriteKey(place); });
@@ -526,7 +554,7 @@
   }
 
   var api = { describe: describe, isRainy: isRainy, isSnowy: isSnowy, toUnit: toUnit,
-    fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff,
+    fmtTemp: fmtTemp, fmtTemp1: fmtTemp1, fmtDiff: fmtDiff, fmtDaylight: fmtDaylight,
     buildUrl: buildUrl, parseForecast: parseForecast, compass: compass,
     buildMetUrl: buildMetUrl, parseMet: parseMet, compareSources: compareSources,
     MET_USER_AGENT: MET_USER_AGENT, parseAir: parseAir,
