@@ -530,4 +530,13 @@ t('negative UV/visibility and missing favourite place are not faked', () => {
   assert.deepStrictEqual(W.toggleFavourite(saved, null), saved); // used to save null
   assert.deepStrictEqual(W.toggleFavourite([], undefined), []);
 });
+t('snow showers are snowy, not rainy', () => {
+  [71, 73, 75, 77, 85, 86].forEach(c => {
+    assert.strictEqual(W.isRainy(c), false, 'code ' + c);
+    assert.strictEqual(W.isSnowy(c), true, 'code ' + c);
+  });
+  [51, 61, 67, 80, 81, 82, 95, 96, 99].forEach(c =>
+    assert.strictEqual(W.isRainy(c), true, 'code ' + c));
+  [0, 3, 45, 48].forEach(c => assert.strictEqual(W.isRainy(c), false, 'code ' + c));
+});
 console.log(`\n${n} tests passed`);

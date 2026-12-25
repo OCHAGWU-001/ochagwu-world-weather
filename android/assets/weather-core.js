@@ -26,7 +26,11 @@
     var c = CODES[code] || ['Unknown', '🌡️', '🌡️'];
     return { label: c[0], icon: isDay === 0 ? c[2] : c[1] };
   }
-  function isRainy(code) { return code >= 51 && code < 71 || code >= 80; }
+  // Rain/drizzle/showers/thunderstorm only: snow showers (85, 86) used to
+  // count as rain here (code >= 80), so night summaries warned of rain in snow.
+  function isRainy(code) {
+    return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  }
   function isSnowy(code) { return code >= 71 && code <= 77 || code === 85 || code === 86; }
   function toUnit(celsius, unit) {
     if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
