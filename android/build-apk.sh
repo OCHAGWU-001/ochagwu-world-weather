@@ -19,7 +19,7 @@ cd "$APP"
 cp ../index.html ../style.css ../app.js ../weather-core.js ../landmarks.js \
    ../world-data.js ../neutralino.js ../desktop.js assets/
 "$BT/aapt2" compile --dir res -o obj/res.zip
-"$BT/aapt2" link -o obj/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 24 --target-sdk-version 36 --version-code 12 --version-name 1.11 --java gen obj/res.zip
+"$BT/aapt2" link -o obj/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 24 --target-sdk-version 36 --version-code 13 --version-name 1.12 --java gen obj/res.zip
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -cp "$AJAR" -d obj/classes $(find gen src -name "*.java")
 "$BT/d8" --lib "$AJAR" --output obj obj/classes/com/isaac/ochagwuworldweather/*.class
 cd obj && zip -q unsigned.apk classes.dex && cd ..
@@ -27,7 +27,7 @@ cd obj && zip -q unsigned.apk classes.dex && cd ..
 if [ ! -f debug.keystore ]; then
   "$JAVA_HOME/bin/keytool" -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Isaac Ochagwu Ijachi,O=Isaac,C=NG" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$OUT/ochagwu-world-weather-v1.11.apk" obj/aligned.apk
-"$BT/apksigner" verify --verbose "$OUT/ochagwu-world-weather-v1.11.apk"
-"$BT/aapt2" dump badging "$OUT/ochagwu-world-weather-v1.11.apk" | head -5 || true
-ls -lh "$OUT/ochagwu-world-weather-v1.11.apk"
+"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out "$OUT/ochagwu-world-weather-v1.12.apk" obj/aligned.apk
+"$BT/apksigner" verify --verbose "$OUT/ochagwu-world-weather-v1.12.apk"
+"$BT/aapt2" dump badging "$OUT/ochagwu-world-weather-v1.12.apk" | head -5 || true
+ls -lh "$OUT/ochagwu-world-weather-v1.12.apk"

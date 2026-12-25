@@ -606,6 +606,19 @@
   // favourites still work and win for the rest of the session; if GPS
   // is denied/unavailable we fall back to the saved/manual place.
   function locationStatus(msg) { var el = $('status'); if (el) el.textContent = msg; }
+  // Permission asked ONCE, remembered persistently (Neutralino.storage on
+  // Windows survives restarts/origin changes; localStorage elsewhere).
+  var rememberedGps = null;
+  try { rememberedGps = JSON.parse(localStorage.getItem('ow-last-gps') || 'null'); } catch (e) {}
+  function locStateSet(state, coords) {
+    try { localStorage.setItem('ow-location-asked', state); } catch (e) {}
+    if (coords) {
+      rememberedGps = coords;
+      try { localStorage.setItem('ow-last-gps', JSON.stringify(coords)); } catch (e) {}
+    }
+    if (window.ochagwuDesktop && window.ochagwuDesktop.setLocationState)
+      window.ochagwuDesktop.setLocationState({ state: state, coords: rememberedGps });
+  }
   function useMyLocation(done, opts) {
     opts = opts || {};
     function fallback(msg) {
@@ -621,7 +634,7 @@
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude, lon = pos.coords.longitude;
       var near = W.nearestPlace(lat, lon);
-      try { localStorage.setItem('ow-location-asked', 'granted'); } catch (e) {}
+      locStateSet('granted', { lat: lat, lon: lon });
       if (opts.auto && manualOverride) { if (done) done(false); return; }
       if (near && near.place) {
         // Far from every listed city (e.g. Bauchi): forecast the exact
@@ -637,8 +650,20 @@
         fallback('Could not match your GPS location — showing your saved place. Please choose below if needed.');
       }
     }, function (err) {
+      if (opts.auto && rememberedGps && rememberedGps.lat != null) {
+        // No prompt loop, never fake a fresh fix: last exact GPS place,
+        // clearly labelled, until a fresh fix succeeds.
+        var near2 = W.nearestPlace(rememberedGps.lat, rememberedGps.lon);
+        selectPlace({ name: 'My location', admin1: near2 && near2.place ? 'near ' + near2.place.name : '',
+          country: near2 && near2.place ? near2.place.country : '', emoji: '📍',
+          lat: rememberedGps.lat, lon: rememberedGps.lon,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }, 'gps-remembered');
+        locationStatus('📍 Showing your remembered exact location — fresh GPS was unavailable this opening (check Windows Settings → Privacy → Location is ON for this app). Tap “Use my location” to retry.');
+        if (done) done(true);
+        return;
+      }
       if (err && err.code === 1) { // permission denied: remember, manual still works
-        try { localStorage.setItem('ow-location-asked', 'denied'); } catch (e) {}
+        locStateSet('denied');
         fallback('Location access was not allowed — showing your saved place. Search any city or town, tap your country, or tap “Use my location” to try again.');
         if (!opts.auto) { var s = $('search'); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'center' }); s.focus(); } }
       } else { // timeout/unavailable: keep permission, retry next opening
@@ -790,6 +815,18 @@
     // not the blind previous/manual place. Saved place loads only as
     // fallback if GPS fails. Denied/manual choice is respected (no nag
     // prompt) and the button above can retry any time.
+    if (window.ochagwuDesktop && window.ochagwuDesktop.getLocationState) {
+      window.ochagwuDesktop.getLocationState().then(function (st) {
+        if (st && st.coords) rememberedGps = st.coords;
+        if (st && st.state === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
+        else if (st && (st.state === 'denied' || st.state === 'manual')) load(); // never re-prompt
+        else if (asked === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
+        else if (asked === 'denied' || asked === 'manual') load();
+        else if (!hadSavedPlace) showLocationPrompt(); // first run only
+        else load();
+      }).catch(function () { load(); });
+      return;
+    }
     if (asked === 'granted') { useMyLocation(null, { auto: true, loadFallback: true }); return; }
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
@@ -817,7 +854,7 @@
     document.body.appendChild(overlay);
     $('locAllow').addEventListener('click', function () { overlay.remove(); useMyLocation(null, { loadFallback: true }); });
     $('locManual').addEventListener('click', function () {
-      try { localStorage.setItem('ow-location-asked', 'manual'); } catch (e) {}
+      locStateSet('manual');
       manualOverride = true;
       overlay.remove();
       load();

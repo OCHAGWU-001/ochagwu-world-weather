@@ -1,8 +1,8 @@
 {
   "applicationId": "com.isaac.ochagwuworldweather",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "defaultMode": "window",
-  "port": 0,
+  "port": 18924,
   "documentRoot": "/resources/",
   "url": "/",
   "enableServer": true,
@@ -16,7 +16,9 @@
     "app.*",
     "os.*",
     "window.*",
-    "events.*"
+    "events.*",
+    "storage.*",
+    "computer.*"
   ],
   "modes": {
     "window": {

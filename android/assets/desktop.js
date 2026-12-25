@@ -10,9 +10,36 @@
     .replace(/[^\x00-\x7F]/g, '').trim() || 'Weather';
   var KEY = 'ochagwu-widget-' + APP.replace(/\s+/g, '-').toLowerCase();
   var widget = false, last = null, hidden = false, refreshTimer = null;
-  var prefs = { x: 40, y: 40, w: 340, h: 430, top: true, opacity: 1 };
+  // Desktop-gadget defaults (old Windows gadgets / Bible-verse card):
+  // pinned top-right of the desktop, always on top, position remembered.
+  var prefs = { x: null, y: null, w: 340, h: 430, top: true, opacity: 1,
+                corner: 'top-right', startInWidget: false };
   try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
-  function savePrefs() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
+  // Persistent storage: Neutralino serves on a localhost origin whose
+  // port used to change every launch, wiping localStorage (widget prefs,
+  // location permission state, saved place) and re-prompting. Fixed port
+  // in neutralino.config.json + Neutralino.storage (file-backed,
+  // origin-independent) make permission/prefs asked ONCE and remembered.
+  function storeGet(key) {
+    try {
+      if (Neutralino.storage && Neutralino.storage.getData)
+        return Promise.resolve(Neutralino.storage.getData(key))
+          .then(function (v) { return v == null ? null : v; }, function () { return null; });
+    } catch (e) {}
+    return Promise.resolve(null);
+  }
+  function storeSet(key, val) {
+    try {
+      if (Neutralino.storage && Neutralino.storage.setData)
+        return Promise.resolve(Neutralino.storage.setData(key, val))
+          .then(function(){ return true; }, function(){ return false; });
+    } catch (e) {}
+    return Promise.resolve(false);
+  }
+  function savePrefs() {
+    try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {}
+    storeSet(KEY, JSON.stringify(prefs));
+  }
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
   function notify(title, body) {
@@ -33,6 +60,19 @@
     },
     setWidget: function (s) { last = s; renderWidget(); updateTray(); },
     setWidgetMode: function (on) { setWidget(on); },
+    pinTopRight: function () { showApp(); setWidget(true); snap('top-right'); },
+    setStartInWidget: function (on) { prefs.startInWidget = !!on; savePrefs(); },
+    getPrefs: function () { return Object.assign({}, prefs); },
+    openStartupSettings: openStartupSettings,
+    getLocationState: function () {
+      return storeGet(KEY + '-location').then(function (v) {
+        try { return v ? JSON.parse(v) : null; } catch (e) { return null; }
+      });
+    },
+    setLocationState: function (st) {
+      return storeSet(KEY + '-location', JSON.stringify(st || {}));
+    },
+    createDesktopShortcut: createDesktopShortcut,
     hideToTray: function () { return hideToTray(); }
   };
 
@@ -43,6 +83,7 @@
       { text: '-' },
       { id: 'show', text: 'Open ' + APP },
       { id: 'widget', text: widget ? 'Exit widget mode' : 'Floating widget' },
+      { id: 'gadget', text: 'Pin widget top-right (gadget)' },
       { id: 'test', text: 'Send test notification' },
       { id: 'hide', text: 'Hide to tray' },
       { text: '-' },
@@ -90,6 +131,7 @@
     } catch (e) { done(); }
   }
   function snap(corner) {
+    prefs.corner = corner;
     var apply = function (dw, dh) {
       var w = prefs.w || 340, h = prefs.h || 430, m = 16;
       prefs.x = corner.indexOf('right') >= 0 ? Math.max(m, dw - w - m) : m;
@@ -132,7 +174,7 @@
       '<div class="dw-foot"><label>Opacity <input type="range" id="dwOpacity" min="55" max="100" value="' +
       Math.round((prefs.opacity || 1) * 100) + '"></label>' +
       '<span>' + (s.updated ? 'Updated ' + esc(String(s.updated).slice(11,16)) : 'Auto-refresh on') + '</span></div>' +
-      '<div class="dw-hint">Drag the top bar to move · resize edges · position remembered</div>';
+      '<div class="dw-hint">Desktop gadget: drag top bar · ⛶ snaps corners (top-right default) · position remembered</div>';
     el.style.opacity = String(prefs.opacity || 1);
     Array.prototype.forEach.call(el.querySelectorAll('[data-dw]'), function (b) {
       b.addEventListener('click', function () {
@@ -169,7 +211,8 @@
         if (Neutralino.window.setBorderless) Neutralino.window.setBorderless(true);
         Neutralino.window.setSize({ width: prefs.w || 340, height: prefs.h || 430 });
         Neutralino.window.setAlwaysOnTop(prefs.top !== false);
-        Neutralino.window.move(prefs.x == null ? 40 : prefs.x, prefs.y == null ? 40 : prefs.y);
+        if (prefs.x == null || prefs.y == null) snap(prefs.corner || 'top-right');
+        else Neutralino.window.move(prefs.x, prefs.y);
         renderWidget();
         clearInterval(refreshTimer);
         refreshTimer = setInterval(function () {
@@ -188,6 +231,82 @@
     var b = document.getElementById('widgetBtn');
     if (b) b.textContent = on ? '🪟 Full window' : '📌 Widget';
     updateTray().catch(function () {});
+  }
+
+  // Launch-with-Windows: the MSIX manifest declares a windows.startupTask
+  // (Enabled=false, opt-in). Packaged apps cannot flip it themselves and a
+  // registry Run key would be virtualised inside MSIX, so the honest route
+  // is Windows Settings > Apps > Startup. Combined with "Start in widget
+  // mode" the gadget appears top-right at sign-in, like the old gadgets.
+  function openStartupSettings() {
+    try {
+      if (Neutralino.os.execCommand)
+        return Promise.resolve(Neutralino.os.execCommand('start ms-settings:startupapps'))
+          .then(function(){ return true; }, function(){ return false; });
+    } catch (e) {}
+    return Promise.resolve(false);
+  }
+  function createDesktopShortcut() {
+    // User-clicked only. Creates "<App> Widget.lnk" on the Desktop that
+    // launches the exe with --widget (gadget mode straight away).
+    var done = function (ok) { return ok; };
+    try {
+      var cfgP = (Neutralino.app.getConfig ? Neutralino.app.getConfig() : Promise.resolve({}));
+      return Promise.resolve(cfgP).then(function (cfg) {
+        var bin = (cfg && cfg.cli && cfg.cli.binaryName) || APP.replace(/\s+/g, '');
+        var dir = (window.NL_PATH || '').replace(/\/+$/, '');
+        if (!dir) return done(false);
+        var exe = dir + '\\' + bin + '.exe';
+        var ps = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" +
+          "[Environment]::GetFolderPath('Desktop')+'\\" + APP + " Widget.lnk');" +
+          "$s.TargetPath='" + exe.replace(/'/g, "''") + "';" +
+          "$s.Arguments='--widget';$s.WorkingDirectory='" + dir.replace(/'/g, "''") + "';$s.Save()";
+        return Promise.resolve(Neutralino.os.execCommand(
+          'powershell -NoProfile -ExecutionPolicy Bypass -Command "' + ps.replace(/"/g, '\\"') + '"'))
+          .then(function(){ return true; }, function(){ return false; });
+      }).catch(function(){ return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function gadgetPanel() {
+    try {
+      var host = document.querySelector('.settings') || document.querySelector('.tools');
+      if (!host || !host.appendChild || document.getElementById('gadgetPanel')) return;
+      var sec = document.createElement('section');
+      sec.id = 'gadgetPanel'; sec.className = 'card settings';
+      sec.innerHTML = '<h3>📌 Desktop gadget <small class="muted">(like the old Windows gadgets)</small></h3>' +
+        '<p class="muted">Pin the compact weather card at the <b>top-right of your desktop</b>, always visible. Drag it anywhere — position is remembered.</p>' +
+        '<label><input type="checkbox" id="gadgetStart"' + (prefs.startInWidget ? ' checked' : '') +
+        '> Start in widget mode (gadget opens top-right)</label><br>' +
+        '<button id="gadgetPin" class="primary">Pin widget top-right now</button> ' +
+        '<button id="gadgetStartup">Launch with Windows…</button> ' +
+        '<button id="gadgetShortcut">Add widget shortcut to Desktop</button>' +
+        '<p class="muted" id="gadgetStatus">Launch with Windows: turn ' + esc(APP) +
+        ' ON in the Startup settings that open, and tick “Start in widget mode” above — the gadget will be waiting top-right when you sign in.</p>';
+      if (host.parentNode && host.parentNode.insertBefore && host.nextSibling)
+        host.parentNode.insertBefore(sec, host.nextSibling);
+      else host.appendChild(sec);
+      var chk = document.getElementById('gadgetStart');
+      if (chk) chk.addEventListener('change', function () {
+        prefs.startInWidget = !!chk.checked; savePrefs();
+        var st = document.getElementById('gadgetStatus');
+        if (st) st.textContent = chk.checked
+          ? '✅ Next launch opens straight as the top-right gadget.'
+          : 'Start-in-widget off — next launch opens the full app.';
+      });
+      var pin = document.getElementById('gadgetPin');
+      if (pin) pin.addEventListener('click', function () { setWidget(true); snap('top-right'); });
+      var su = document.getElementById('gadgetStartup');
+      if (su) su.addEventListener('click', function () { openStartupSettings(); });
+      var sc = document.getElementById('gadgetShortcut');
+      if (sc) sc.addEventListener('click', function () {
+        createDesktopShortcut().then(function (ok) {
+          var st = document.getElementById('gadgetStatus');
+          if (st) st.textContent = ok
+            ? '✅ “' + APP + ' Widget” shortcut added to your Desktop.'
+            : 'Could not create the shortcut here — right-click the app in Start and choose Pin to taskbar instead.';
+        });
+      });
+    } catch (e) {}
   }
   function init() {
     try { Neutralino.init(); } catch (e) { return; }
@@ -216,6 +335,7 @@
         else if (id === 'hide') hideToTray();
         else if (id === 'test') window.ochagwuDesktop.testNotification();
         else if (id === 'widget') { showApp(); setWidget(!widget); }
+        else if (id === 'gadget') { showApp(); setWidget(true); snap('top-right'); }
         else if (id === 'show') { showApp(); if (widget) setWidget(false); }
       });
       Neutralino.events.on('windowClose', function () { rememberGeometry(); Neutralino.app.exit(); });
@@ -223,7 +343,20 @@
     window.addEventListener('resize', function(){ if (widget) rememberGeometry(); });
     updateTray().catch(function () {});
     renderWidget();
-    if (/[?&]widget=1/.test(location.search)) setWidget(true);
+    gadgetPanel();
+    storeGet(KEY).then(function (v) {
+      if (!v) return;
+      try {
+        var saved = JSON.parse(v);
+        var wasWidget = widget;
+        prefs = Object.assign(prefs, saved);
+        if (prefs.startInWidget && !wasWidget) setWidget(true);
+        else if (widget) setWidget(true); // re-apply remembered geometry
+      } catch (e) {}
+    });
+    var args = (window.NL_ARGS || []).join(' ');
+    if (/[?&]widget=1/.test(location.search) || /--widget|--gadget/.test(args) || prefs.startInWidget)
+      setWidget(true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

@@ -1,0 +1,1 @@
+New in version 1.12: desktop gadget mode — pin the compact weather card top-right of your desktop like the old Windows gadgets, start in widget mode, optional launch with Windows, native notifications with test button, and location permission now asked once and remembered with precise auto-location on open. Thank you for using OCHAGWU World Weather!
