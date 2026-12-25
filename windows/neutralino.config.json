@@ -1,6 +1,6 @@
 {
   "applicationId": "com.isaac.ochagwuworldweather",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "defaultMode": "window",
   "port": 18924,
   "documentRoot": "/resources/",

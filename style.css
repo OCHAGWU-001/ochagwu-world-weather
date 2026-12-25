@@ -225,3 +225,5 @@ body.widget-mode #desktopWidget{display:block;height:100vh;box-sizing:border-box
 .dw-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:11px;opacity:.92}
 .dw-foot input[type=range]{width:74px;vertical-align:middle}
 .dw-hint{font-size:10px;opacity:.7;margin-top:4px}
+
+.sync-badge{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background:rgba(0,135,81,.16);color:inherit;font-size:12px;font-weight:800}.sync-badge.stale{background:rgba(245,166,35,.28);color:#7a3b00}body.night .sync-badge.stale{color:#ffd28a}.sync-badge.syncing{background:rgba(20,121,201,.2)}.dw-sync{font-weight:750}.dw-sync.stale{background:rgba(245,166,35,.9);color:#3a2400;border-radius:999px;padding:2px 7px}

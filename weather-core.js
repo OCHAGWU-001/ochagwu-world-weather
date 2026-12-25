@@ -357,8 +357,49 @@
         '. Source: GDACS. Follow local safety guidance.' };
   }
 
+  // ---- Live server sync policy (shared by full app + widget) ----
+  // Open-Meteo is re-fetched on open/focus/restore/location change and
+  // every 10 minutes while running. Cache is only a labelled fallback.
+  var SYNC_INTERVAL_MS = 10 * 60 * 1000;
+  var STALE_AFTER_MS = 15 * 60 * 1000;
+  var MIN_SYNC_GAP_MS = 60 * 1000;
+  function syncAgeMs(f, nowMs) {
+    var t = f && f.fetchedAt ? Date.parse(f.fetchedAt) : NaN;
+    return isNaN(t) ? null : Math.max(0, (nowMs || Date.now()) - t);
+  }
+  function syncState(f, opts) {
+    opts = opts || {};
+    var age = syncAgeMs(f, opts.nowMs);
+    var stale = !!opts.failed || age === null || age > STALE_AFTER_MS;
+    var fetched = f && f.fetchedAt ? String(f.fetchedAt) : '';
+    var clock = fetched.length >= 16 ? fetched.slice(11, 16) : '';
+    var label;
+    if (opts.syncing) label = 'Syncing with server…';
+    else if (stale) label = 'Stale saved data' + (clock ? ' · saved ' + clock : ' · save time unknown');
+    else label = 'Synced' + (clock ? ' ' + clock : '') + ' · auto-sync every 10 min';
+    return { fetchedAt: fetched, ageMs: age, stale: stale,
+      syncing: !!opts.syncing, failed: !!opts.failed, label: label };
+  }
+  function shouldSync(lastSuccessMs, nowMs, reason) {
+    nowMs = nowMs || Date.now();
+    if (!lastSuccessMs) return true;
+    var age = nowMs - lastSuccessMs;
+    if (reason === 'manual' || reason === 'location' || reason === 'open' ||
+        reason === 'online' || reason === 'retry') return true;
+    if (reason === 'periodic') return age >= SYNC_INTERVAL_MS;
+    // focus/show/tray-restore/widget: refresh promptly, but do not hammer
+    // the API when the user alt-tabs repeatedly.
+    return age >= MIN_SYNC_GAP_MS;
+  }
+  function syncBackoffMs(failures, retryAfterSec) {
+    var steps = [60, 120, 300, 600];
+    var base = steps[Math.min(Math.max((failures || 1) - 1, 0), steps.length - 1)] * 1000;
+    var asked = Number(retryAfterSec) > 0 ? Number(retryAfterSec) * 1000 : 0;
+    return Math.min(Math.max(base, asked), 30 * 60 * 1000);
+  }
+
   // Compact summary for home-screen / desktop widgets.
-  function widgetSummary(f, unit) {
+  function widgetSummary(f, unit, meta) {
     if (!f || !f.current || !f.city) return { place: 'OCHAGWU World Weather', temp: '--', condition: 'Tap to open', hilo: '', icon: '\u{1F326}\uFE0F' };
     var c = f.current, d = describe(c.code, c.isDay), today = (f.daily || [])[0] || {};
     return { place: placeLabel(f.city), temp: fmtTemp(c.temp, unit), icon: d.icon,
@@ -370,7 +411,9 @@
         return { t: i === 0 ? 'Now' : String(h.time || '').slice(11, 16), icon: hd.icon,
           temp: fmtTemp(h.temp, unit), rain: h.rainChance == null ? '—' : h.rainChance + '%' };
       }),
-      updated: c.time || '' };
+      updated: c.time || '', fetchedAt: f.fetchedAt || '',
+      stale: !!(meta && meta.stale), syncing: !!(meta && meta.syncing),
+      syncLabel: meta && meta.label ? meta.label : syncState(f).label };
   }
   // Responsive mode for phones, split-screen halves, foldables, tablets, desktop.
   function layoutMode(width, height) {
@@ -567,7 +610,9 @@
     placeLabel: placeLabel, buildGeocodeUrl: buildGeocodeUrl, parseGeocode: parseGeocode,
     flagEmoji: flagEmoji, buildAirUrl: buildAirUrl, extremeAlerts: extremeAlerts,
     morningSummary: morningSummary, nightSummary: nightSummary, haversineKm: haversineKm, nearestPlace: nearestPlace, quakeAlert: quakeAlert,
-    gdacsAlert: gdacsAlert, widgetSummary: widgetSummary, layoutMode: layoutMode, christmasTheme: christmasTheme };
+    gdacsAlert: gdacsAlert, widgetSummary: widgetSummary, syncState: syncState,
+    shouldSync: shouldSync, syncBackoffMs: syncBackoffMs, SYNC_INTERVAL_MS: SYNC_INTERVAL_MS,
+    STALE_AFTER_MS: STALE_AFTER_MS, layoutMode: layoutMode, christmasTheme: christmasTheme };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WeatherCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

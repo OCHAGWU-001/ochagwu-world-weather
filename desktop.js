@@ -59,6 +59,12 @@
         'This is a test Windows notification from ' + APP + '. Weather alerts you switch on will arrive like this, even in widget or tray mode.');
     },
     setWidget: function (s) { last = s; renderWidget(); updateTray(); },
+    setSyncState: function (meta) {
+      last = Object.assign({}, last || {}, { stale: !!(meta && meta.stale),
+        syncing: !!(meta && meta.syncing), syncLabel: meta && meta.label,
+        fetchedAt: meta && meta.fetchedAt });
+      renderWidget(); updateTray();
+    },
     setWidgetMode: function (on) { setWidget(on); },
     pinTopRight: function () { showApp(); setWidget(true); snap('top-right'); },
     setStartInWidget: function (on) { prefs.startInWidget = !!on; savePrefs(); },
@@ -79,7 +85,7 @@
   function trayOptions() {
     return { icon: '/icons/trayIcon.png', menuItems: [
       { id: 'place', text: last ? (last.place + '  ' + last.temp) : APP, isDisabled: true },
-      { id: 'cond', text: last ? last.condition : 'Loading weather…', isDisabled: true },
+      { id: 'cond', text: last ? (last.condition + (last.stale ? ' · ⚠ stale' : last.syncing ? ' · syncing…' : '')) : 'Loading weather…', isDisabled: true },
       { text: '-' },
       { id: 'show', text: 'Open ' + APP },
       { id: 'widget', text: widget ? 'Exit widget mode' : 'Floating widget' },
@@ -115,6 +121,7 @@
       if (Neutralino.window.focus) Neutralino.window.focus();
     } catch (e) {}
     updateTray().catch(function () {});
+    try { window.dispatchEvent(new Event('ochagwu:show')); } catch (e) {}
   }
   function rememberGeometry() {
     if (!widget) return;
@@ -173,13 +180,15 @@
       (hours ? '<div class="dw-hours">' + hours + '</div>' : '') +
       '<div class="dw-foot"><label>Opacity <input type="range" id="dwOpacity" min="55" max="100" value="' +
       Math.round((prefs.opacity || 1) * 100) + '"></label>' +
-      '<span>' + (s.updated ? 'Updated ' + esc(String(s.updated).slice(11,16)) : 'Auto-refresh on') + '</span></div>' +
+      '<span class="dw-sync' + (s.stale ? ' stale' : '') + '">' +
+      esc(s.syncLabel || (s.updated ? 'Updated ' + String(s.updated).slice(11,16) : 'Auto-sync every 10 min')) +
+      '</span></div>' +
       '<div class="dw-hint">Desktop gadget: drag top bar · ⛶ snaps corners (top-right default) · position remembered</div>';
     el.style.opacity = String(prefs.opacity || 1);
     Array.prototype.forEach.call(el.querySelectorAll('[data-dw]'), function (b) {
       b.addEventListener('click', function () {
         var a = b.getAttribute('data-dw');
-        if (a === 'refresh') { var r = document.getElementById('refreshBtn'); if (r) r.click(); }
+        if (a === 'refresh') { if (window.ochagwuSyncWeather) window.ochagwuSyncWeather('manual'); else { var r = document.getElementById('refreshBtn'); if (r) r.click(); } }
         else if (a === 'full') setWidget(false);
         else if (a === 'tray') hideToTray();
         else if (a === 'quit') Neutralino.app.exit();
@@ -215,10 +224,13 @@
         else Neutralino.window.move(prefs.x, prefs.y);
         renderWidget();
         clearInterval(refreshTimer);
+        // Central sync in app.js runs every 10 min in every mode; this
+        // widget timer is a backstop if timers were throttled while hidden.
         refreshTimer = setInterval(function () {
-          var r = document.getElementById('refreshBtn'); if (r) r.click();
+          if (window.ochagwuSyncWeather) window.ochagwuSyncWeather('periodic');
           rememberGeometry();
-        }, 15 * 60 * 1000);
+        }, 10 * 60 * 1000);
+        if (window.ochagwuSyncWeather) window.ochagwuSyncWeather('widget');
       } else {
         rememberGeometry();
         clearInterval(refreshTimer);
@@ -336,7 +348,7 @@
         else if (id === 'test') window.ochagwuDesktop.testNotification();
         else if (id === 'widget') { showApp(); setWidget(!widget); }
         else if (id === 'gadget') { showApp(); setWidget(true); snap('top-right'); }
-        else if (id === 'show') { showApp(); if (widget) setWidget(false); }
+        else if (id === 'show') { showApp(); if (widget) setWidget(false); } // showApp fires ochagwu:show -> server sync
       });
       Neutralino.events.on('windowClose', function () { rememberGeometry(); Neutralino.app.exit(); });
     } catch (e) {}

@@ -59,7 +59,7 @@ function load(trayFails) {
   const location = { search: '' };
   const store={}; const localStorage={getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;}};
   const screen={availWidth:1280,availHeight:800};
-  window.addEventListener=()=>{};
+  window._events=[]; window.addEventListener=()=>{}; window.dispatchEvent=e=>{window._events.push(e.type);};
   new Function('window','document','location','Neutralino','localStorage','screen',src)(window,document,location,Neutralino,localStorage,screen);
   return { calls, buttons, handlers, window, Neutralino, panel, classes };
 }
@@ -130,6 +130,16 @@ function load(trayFails) {
   const loc2 = await env.window.ochagwuDesktop.getLocationState();
   ok('location denied state persists (no re-prompt on reopen)', loc2 && loc2.state==='denied');
   ok('widget prefs persist to Neutralino storage', env.calls.some(c=>c.startsWith('store:ochagwu-widget-')));
+
+  // Server-sync state reaches widget + tray; tray restore asks app to sync.
+  env.window.ochagwuDesktop.setSyncState({ stale: true, syncing: false, label: 'Stale saved data · saved 20:20' });
+  ok('widget shows stale badge, never old data as current', env.panel.innerHTML.includes('Stale saved data') && env.panel.innerHTML.includes('dw-sync stale'));
+  ok('tray labels stale weather', env.Neutralino._tray.menuItems[1].text.includes('stale'));
+  env.window._events.length = 0;
+  env.handlers.trayMenuItemClicked({ detail: { id: 'show' } });
+  ok('tray restore fires show event for server sync', env.window._events.includes('ochagwu:show'));
+  env.window.ochagwuDesktop.setSyncState({ stale: false, syncing: true, label: 'Syncing with server…' });
+  ok('widget shows syncing state', env.panel.innerHTML.includes('Syncing with server'));
 
   env.calls.length = 0;
   env.handlers.trayMenuItemClicked({ detail: { id: 'quit' } });

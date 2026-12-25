@@ -1,0 +1,1 @@
+New in version 1.13: weather now syncs automatically with the server on opening, when the app or widget is shown again, when location changes, when connection returns, and every 10 minutes in widget mode. Saved offline data is clearly labelled stale until sync finishes. Thank you for using OCHAGWU World Weather!

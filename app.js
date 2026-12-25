@@ -19,6 +19,10 @@
   var second = { status: 'idle', data: null, key: '' }; // idle|loading|ok|unavailable
   var air = null;
   var loadSeq = 0;
+  // Live server sync: open/focus/restore/location/online + every 10 min.
+  // Cache is fallback only and is always labelled stale when used.
+  var syncing = false, lastSyncAt = 0, syncFailures = 0, nextRetryAt = 0;
+  var retryTimer = null, currentSyncMeta = null, lastPlaceKey = '';
   var favourites = [];
   try { favourites = JSON.parse(localStorage.getItem('ow-favourites') || '[]'); } catch (e) { favourites = []; }
   if (!Array.isArray(favourites)) favourites = [];
@@ -99,7 +103,7 @@
     if (source !== 'gps') manualOverride = true;
     place = p; if (p.country) openCountry = p.country;
     localStorage.setItem('ow-place', JSON.stringify(p));
-    renderPicker(); renderFavourites(); syncNative(); load(); if (typeof renderPremium === 'function') { renderPremium(); loadPremiumData(); }
+    renderPicker(); renderFavourites(); syncNative(); load('location'); if (typeof renderPremium === 'function') { renderPremium(); loadPremiumData(); }
   }
 
   function renderFavourites() {
@@ -194,15 +198,20 @@
     }, 350);
   }
 
-  function render(f, note, warn) {
+  function render(f, note, warn, meta) {
     forecast = f;
+    currentSyncMeta = meta || W.syncState(f, { syncing: syncing });
+    if (f && f.fetchedAt && !currentSyncMeta.stale && !currentSyncMeta.failed)
+      lastSyncAt = Date.parse(f.fetchedAt) || lastSyncAt;
     var c = f.current, d = W.describe(c.code, c.isDay), today = f.daily[0];
     document.body.classList.toggle('night', c.isDay === 0);
     $('hero').hidden = $('hourlyCard').hidden = $('dailyCard').hidden = false;
     $('empty').hidden = true;
     $('cityName').textContent = W.placeLabel(f.city);
-    $('updated').textContent = 'Local time ' + timeOf(c.time) + ' · ' + dateLabel(c.time.slice(0, 10)) +
-      (f.timezone ? ' · ' + f.timezone : '');
+    $('updated').innerHTML = esc('Local time ' + timeOf(c.time) + ' · ' + dateLabel(c.time.slice(0, 10)) +
+      (f.timezone ? ' · ' + f.timezone : '')) +
+      ' <span class="sync-badge' + (currentSyncMeta.stale ? ' stale' : currentSyncMeta.syncing ? ' syncing' : '') + '">' +
+      esc((currentSyncMeta.stale ? '⚠ ' : currentSyncMeta.syncing ? '↻ ' : '✓ ') + currentSyncMeta.label) + '</span>';
     $('temp').textContent = W.fmtTemp(c.temp, unit);
     $('condIcon').textContent = d.icon;
     $('cond').textContent = d.label + ' · feels like ' + W.fmtTemp(c.feelsLike, unit);
@@ -271,7 +280,7 @@
         '<div class="rain">💧 ' + (x.rainChance == null ? '—' : x.rainChance + '%') + '</div></div>';
     }).join('');
     setStatus(note || '', warn);
-    pushWidget(f);
+    pushWidget(f, currentSyncMeta);
   }
   // In-app severe-weather banner (same thresholds as opt-in alerts).
   function renderAlerts(f) {
@@ -285,7 +294,7 @@
     // Deliver opted-in extreme alerts as real notifications too (Windows
     // toast / Android / web), once per alert per day — including while
     // the app sits in widget or tray mode.
-    if (settings.extreme && alerts.length && typeof notifyUser === 'function') {
+    if (settings.extreme && alerts.length && !(currentSyncMeta && currentSyncMeta.stale) && typeof notifyUser === 'function') {
       var day = new Date().toISOString().slice(0, 10);
       alerts.forEach(function (a) {
         var k = 'ochagwu-alert-sent-' + day + '-' + a.title;
@@ -376,9 +385,9 @@
       '<p class="muted small">Temperature next 24h: ' + W.fmtTemp(g.min, unit) + ' – ' +
       W.fmtTemp(g.max, unit) + ' (Open-Meteo)</p>';
   }
-  function pushWidget(f) {
+  function pushWidget(f, meta) {
     try {
-      var s = W.widgetSummary(f, unit);
+      var s = W.widgetSummary(f, unit, meta || currentSyncMeta);
       if (window.OchagwuNative && window.OchagwuNative.setWidget) {
         window.OchagwuNative.setWidget(JSON.stringify(s));
       }
@@ -400,12 +409,37 @@
   }
 
   function fetchWithTimeout(url, ms) {
-    if (typeof AbortController === 'undefined') return fetch(url);
+    var opts = { cache: 'no-store' }; // always ask the server, never HTTP cache
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, ms || 9000);
-    return fetch(url, { signal: ctrl.signal }).then(function (r) {
+    opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (r) {
       clearTimeout(timer); return r;
     }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function readCache(c) {
+    try {
+      var raw = JSON.parse(localStorage.getItem(cacheKey(c)) || 'null');
+      if (!raw) return null;
+      var f = raw.forecast || raw; // migrate legacy raw-forecast cache
+      if (raw.fetchedAt && !f.fetchedAt) f.fetchedAt = raw.fetchedAt;
+      return f && f.current && f.daily ? f : null;
+    } catch (e) { return null; }
+  }
+  function setSyncUi(meta, msg, warn) {
+    currentSyncMeta = meta;
+    if (msg) setStatus(msg, warn);
+    var btn = $('refreshBtn');
+    if (btn) { btn.disabled = !!meta.syncing; btn.textContent = meta.syncing ? '↻ Syncing…' : '↻ Refresh'; }
+    if (forecast) pushWidget(forecast, meta);
+    if (window.ochagwuDesktop && window.ochagwuDesktop.setSyncState)
+      window.ochagwuDesktop.setSyncState(meta);
+  }
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    var wait = Math.max(1000, nextRetryAt - Date.now());
+    retryTimer = setTimeout(function () { load('retry'); }, wait);
   }
   // Second source: cached per place (MET terms: do not poll before expiry;
   // 30 min minimum here, longer if the Expires header says so).
@@ -457,37 +491,89 @@
     });
   }
 
-  function load() {
+  function load(reason) {
+    reason = reason || 'open';
     var c = place;
+    var placeKey = c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
+    if (syncing && placeKey === lastPlaceKey) return; // one sync at a time
+    lastPlaceKey = placeKey;
     var seq = ++loadSeq;
+    syncing = true;
     $('hero').hidden = false;
     showBanner('heroBanner', LM.candidatesFor(c), c);
-    setStatus('Fetching live weather for ' + W.placeLabel(c) + '…');
+    // Show cache immediately ONLY as labelled stale fallback while the
+    // server sync runs; fresh data replaces it in both app and widget.
+    var cachedFirst = readCache(c);
+    var sameForecast = forecast && forecast.city &&
+      Math.abs(forecast.city.lat - c.lat) < 0.001 && Math.abs(forecast.city.lon - c.lon) < 0.001;
+    if (cachedFirst && !sameForecast) {
+      var cm = W.syncState(cachedFirst, { syncing: true, failed: true });
+      render(cachedFirst, '↻ Syncing with server for ' + W.placeLabel(c) +
+        '… showing saved data meanwhile (stale until sync finishes).', true, cm);
+    } else if (forecast && sameForecast) {
+      setSyncUi(W.syncState(forecast, { syncing: true }),
+        '↻ Syncing with server for ' + W.placeLabel(c) + '…');
+    } else {
+      setSyncUi({ syncing: true, stale: true, label: 'Syncing with server…' },
+        '↻ Syncing with server for ' + W.placeLabel(c) + '…');
+    }
     loadSecond(c, seq);
     loadAir(c, seq);
-    fetch(W.buildUrl(c)).then(function (r) { return r.json(); }).then(function (data) {
+    fetchWithTimeout(W.buildUrl(c), 12000).then(function (r) {
+      if (!r.ok) {
+        var err = new Error('weather server HTTP ' + r.status);
+        err.status = r.status;
+        err.retryAfter = Number(r.headers && r.headers.get('retry-after')) || 0;
+        throw err;
+      }
+      return r.json();
+    }).then(function (data) {
       if (seq !== loadSeq) return;
       var f = W.parseForecast(data, c);
+      f.fetchedAt = new Date().toISOString();
+      syncing = false; syncFailures = 0; nextRetryAt = 0;
+      clearTimeout(retryTimer);
+      lastSyncAt = Date.parse(f.fetchedAt);
       try { localStorage.setItem(cacheKey(c), JSON.stringify(f)); } catch (e) { /* full */ }
-      render(f, '✅ Live forecast for ' + c.name + ' (Open-Meteo + MET Norway check, local timezone).');
+      var meta = W.syncState(f);
+      render(f, '✅ Synced with server for ' + c.name + ' at ' +
+        f.fetchedAt.slice(11, 16) + ' UTC · auto-sync every 10 minutes.', false, meta);
+      setSyncUi(meta);
       syncNative();
     }).catch(function (err) {
       if (seq !== loadSeq) return;
-      var cached = null;
-      try { cached = JSON.parse(localStorage.getItem(cacheKey(c)) || 'null'); } catch (e) { cached = null; }
+      syncing = false;
+      syncFailures++;
+      var backoff = W.syncBackoffMs(syncFailures, err.retryAfter);
+      nextRetryAt = Date.now() + backoff;
+      scheduleRetry();
+      var cached = readCache(c);
+      var retryMsg = ' Retrying automatically in ' + Math.round(backoff / 60000) + ' min.';
       if (cached) {
-        render(cached, '📴 Live update unavailable (' + err.message + ') — showing your last saved ' +
-          c.name + ' forecast.', true);
+        var meta2 = W.syncState(cached, { failed: true });
+        render(cached, '⚠ Stale saved data — server sync failed (' + err.message +
+          '). This is NOT current weather.' + retryMsg, true, meta2);
+        setSyncUi(meta2);
       } else {
         $('hourlyCard').hidden = $('dailyCard').hidden = $('rainCard').hidden = true;
         $('empty').hidden = false;
-        $('emptyMsg').textContent = 'We could not reach the weather service for ' + c.name +
-          ' (' + err.message + '). Check your connection and tap Try again — once a forecast loads, ' +
-          'it is kept on this device for offline use.';
-        setStatus('⚠️ No forecast for ' + c.name + ' yet.', true);
+        $('emptyMsg').textContent = 'We could not reach the weather server for ' + c.name +
+          ' (' + err.message + '). Check your connection — sync retries automatically.' + retryMsg;
+        setSyncUi({ syncing: false, stale: true, failed: true, label: 'Stale — no saved data' },
+          '⚠️ No forecast for ' + c.name + ' yet.' + retryMsg, true);
       }
     });
   }
+  function syncWeather(reason) {
+    reason = reason || 'periodic';
+    if (syncing) return;
+    if (reason !== 'manual' && reason !== 'location' && reason !== 'online' &&
+        Date.now() < nextRetryAt) return; // respect API backoff / Retry-After
+    if (reason === 'online') { syncFailures = 0; nextRetryAt = 0; }
+    if (!W.shouldSync(lastSyncAt, Date.now(), reason)) return;
+    load(reason);
+  }
+  window.ochagwuSyncWeather = syncWeather;
 
   function syncNative() {
     var payload = JSON.stringify({ settings: settings, place: place });
@@ -573,7 +659,7 @@
     }
   });
   $('search').addEventListener('input', renderSearch);
-  $('refreshBtn').addEventListener('click', load);
+  $('refreshBtn').addEventListener('click', function () { load('manual'); });
   // Float: user-enabled operable floating window (Android freeform).
   // Only shown in the Android app; never auto-enters on minimize.
   if (window.OchagwuNative && window.OchagwuNative.floatWindow) {
@@ -584,13 +670,13 @@
       if (!ok) $('status').textContent = 'Floating window is not supported on this device — split-screen still works from Recents.';
     });
   }
-  $('retryBtn').addEventListener('click', load);
+  $('retryBtn').addEventListener('click', function () { load('manual'); });
   $('unitBtn').textContent = '°' + unit;
   $('unitBtn').addEventListener('click', function () {
     unit = unit === 'C' ? 'F' : 'C';
     localStorage.setItem('ow-unit', unit);
     $('unitBtn').textContent = '°' + unit;
-    if (forecast) render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1);
+    if (forecast) render(forecast, $('status').textContent, $('status').className.indexOf('warn') !== -1, currentSyncMeta);
   });
 
   $('favBtn').addEventListener('click', function () {
@@ -623,7 +709,7 @@
     opts = opts || {};
     function fallback(msg) {
       locationStatus(msg);
-      if (opts.loadFallback) load(); // saved/manual place, never a blank app
+      if (opts.loadFallback) load('open'); // saved/manual place, never a blank app
       if (done) done(false);
     }
     if (!navigator.geolocation) {
@@ -819,12 +905,12 @@
       window.ochagwuDesktop.getLocationState().then(function (st) {
         if (st && st.coords) rememberedGps = st.coords;
         if (st && st.state === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
-        else if (st && (st.state === 'denied' || st.state === 'manual')) load(); // never re-prompt
+        else if (st && (st.state === 'denied' || st.state === 'manual')) load('open'); // never re-prompt
         else if (asked === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
-        else if (asked === 'denied' || asked === 'manual') load();
+        else if (asked === 'denied' || asked === 'manual') load('open');
         else if (!hadSavedPlace) showLocationPrompt(); // first run only
-        else load();
-      }).catch(function () { load(); });
+        else load('open');
+      }).catch(function () { load('open'); });
       return;
     }
     if (asked === 'granted') { useMyLocation(null, { auto: true, loadFallback: true }); return; }
@@ -832,14 +918,14 @@
       navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
         if (st.state === 'granted') useMyLocation(null, { auto: true, loadFallback: true });
         else if (st.state === 'prompt' && !asked && !hadSavedPlace) showLocationPrompt();
-        else load();
+        else load('open');
       }).catch(function () {
-        if (!asked && !hadSavedPlace) showLocationPrompt(); else load();
+        if (!asked && !hadSavedPlace) showLocationPrompt(); else load('open');
       });
       return;
     }
     if (!asked && !hadSavedPlace) { showLocationPrompt(); return; }
-    load(); // denied/manual/saved: fallback place, button retries GPS
+    load('open'); // denied/manual/saved: fallback place, button retries GPS
   }
   function showLocationPrompt() {
     var overlay = document.createElement('div');
@@ -857,7 +943,7 @@
       locStateSet('manual');
       manualOverride = true;
       overlay.remove();
-      load();
+      load('open');
       locationStatus('Please select your location below. Search any city or town, or tap your country.');
       var s2 = $('search'); if (s2) { s2.scrollIntoView({behavior:'smooth', block:'center'}); s2.focus(); }
     });
@@ -910,6 +996,23 @@
   }
   applyChristmasTheme();
   setInterval(applyChristmasTheme, 60 * 60 * 1000);
+
+  // Automatic server sync triggers (full app + widget share this data).
+  window.addEventListener('focus', function () { syncWeather('focus'); });
+  window.addEventListener('pageshow', function () { syncWeather('show'); });
+  window.addEventListener('online', function () { syncWeather('online'); });
+  window.addEventListener('ochagwu:show', function () { syncWeather('show'); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) syncWeather('show');
+  });
+  setInterval(function () {
+    syncWeather('periodic'); // due-check every minute; fetches every 10 min
+    if (forecast && !syncing) {
+      var meta = W.syncState(forecast, { failed: !!(currentSyncMeta && currentSyncMeta.failed) });
+      if (meta.stale !== !!(currentSyncMeta && currentSyncMeta.stale))
+        setSyncUi(meta); // stale badge ages honestly between syncs
+    }
+  }, 60 * 1000);
 
   renderPicker();
   renderFavourites();

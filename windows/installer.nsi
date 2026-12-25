@@ -3,7 +3,7 @@ Unicode True
 !include "MUI2.nsh"
 !define APPNAME "OCHAGWU World Weather"
 !define EXENAME "OchagwuWorldWeather.exe"
-!define VERSION "1.10.0"
+!define VERSION "1.13.0"
 Name "${APPNAME}"
 OutFile "..\builds\OchagwuWorldWeather-Setup.exe"
 InstallDir "$PROGRAMFILES64\OCHAGWU World Weather"
