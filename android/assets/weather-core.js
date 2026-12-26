@@ -33,7 +33,7 @@
   }
   function isSnowy(code) { return code >= 71 && code <= 77 || code === 85 || code === 86; }
   function toUnit(celsius, unit) {
-    if (celsius === null || celsius === undefined || isNaN(celsius)) return null;
+    if (typeof celsius !== 'number' || !isFinite(celsius)) return null; /* Infinity must not display as a temperature */
     return unit === 'F' ? celsius * 9 / 5 + 32 : celsius;
   }
   function fmtTemp(celsius, unit) {
@@ -47,7 +47,7 @@
   }
   // Signed temperature DIFFERENCE: scale only, no °F offset.
   function fmtDiff(diffCelsius, unit) {
-    if (diffCelsius === null || diffCelsius === undefined || isNaN(diffCelsius)) return '—';
+    if (typeof diffCelsius !== 'number' || !isFinite(diffCelsius)) return '—';
     var v = unit === 'F' ? diffCelsius * 9 / 5 : diffCelsius;
     return (v > 0 ? '+' : '') + v.toFixed(1) + '°' + (unit === 'F' ? 'F' : 'C');
   }
